@@ -486,7 +486,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .campo-itens { padding-left: 22px; background: var(--paper); border-bottom: 1px solid var(--line); }
 .campo-itens .campo-linha { background: transparent; }
 
-.manual-linha { display: grid; grid-template-columns: minmax(0,1fr) 200px 36px auto; gap: 8px; align-items: center; }
+.manual-linha { display: grid; grid-template-columns: minmax(0,1fr) 180px 110px 36px auto; gap: 8px; align-items: center; }
+.manual-formato { padding: 7px 8px; font-size: 13px; }
+.field input.invalido { border-color: var(--erro); }
+.campo-erro { color: var(--erro); font-size: 12px; margin-top: 4px; font-weight: 500; }
 .manual-conta { font-size: 12px; color: var(--muted); text-align: right; }
 .manual-conta.erro { color: var(--erro); font-weight: 600; }
 
@@ -545,6 +548,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .campo-linha { grid-template-columns: auto minmax(0,1fr); }
   .campo-linha .campo-nome { grid-column: 1 / -1; }
   .manual-linha { grid-template-columns: minmax(0,1fr) 36px auto; }
+  .manual-linha .manual-formato { grid-column: 1 / 2; }
   .manual-linha .campo-nome { grid-column: 1 / 2; }
 }
 

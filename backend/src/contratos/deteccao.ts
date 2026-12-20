@@ -7,7 +7,7 @@
  * backend roda tudo de novo na hora de criar o modelo, em vez de confiar em
  * trechos vindos do navegador.
  */
-import { TipoCampo, numeroPorExtenso, slug } from './campos';
+import { FormatoCampo, TipoCampo, numeroPorExtenso, slug } from './campos';
 
 export interface Variante {
   /** Texto exato como está no contrato. */
@@ -19,6 +19,8 @@ export interface Variante {
 export interface Candidato {
   id: string;
   tipo: Exclude<TipoCampo, 'lista'>;
+  /** Máscara/validação do campo no formulário (cnpj, cpf…). */
+  formato?: FormatoCampo;
   /** Como o valor é mostrado na tela. */
   valor: string;
   rotuloTipo: string;
@@ -34,6 +36,7 @@ const MESES = 'janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|sete
 interface Achado {
   id: string;
   tipo: Candidato['tipo'];
+  formato?: FormatoCampo;
   rotuloTipo: string;
   valor: string;
   base: string; // nome padrão do tipo (cnpj, valor…)
@@ -60,6 +63,7 @@ const simples = (
   base: string,
   marcado = true,
   grupo = 0,
+  formato?: FormatoCampo,
 ): Regra => (texto, paragrafo) =>
   todos(re, texto).map((m) => {
     const valor = m[grupo];
@@ -67,6 +71,7 @@ const simples = (
     return {
       id: `${base}:${valor}`,
       tipo,
+      formato,
       rotuloTipo,
       valor,
       base,
@@ -102,11 +107,15 @@ const REGRAS: Regra[] = [
         variante, paragrafo, posicao: m.index, marcado: true,
       };
     }),
-  simples(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g, 'texto', 'CNPJ', 'cnpj'),
-  simples(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, 'texto', 'CPF', 'cpf'),
+  // CNPJ aceita letras nas 12 primeiras posições (formato alfanumérico, 07/2026).
+  simples(/\b[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}\b/g, 'texto', 'CNPJ', 'cnpj', true, 0, 'cnpj'),
+  simples(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, 'texto', 'CPF', 'cpf', true, 0, 'cpf'),
+  // RG muda de formato por estado: sem máscara, só texto.
   simples(/\b(\d{1,2}\.\d{3}\.\d{3}(?:-[\dXx])?)(?=\s*SSP)/g, 'texto', 'RG', 'rg', true, 1),
-  simples(/\b\d{5}-\d{3}\b/g, 'texto', 'CEP', 'cep'),
-  simples(/[\w.+-]+@[\w-]+\.[\w.]+[a-z]/gi, 'texto', 'E-mail', 'email'),
+  simples(/\b\d{5}-\d{3}\b/g, 'texto', 'CEP', 'cep', true, 0, 'cep'),
+  simples(/[\w.+-]+@[\w-]+\.[\w.]+[a-z]/gi, 'texto', 'E-mail', 'email', true, 0, 'email'),
+  // Telefone começa desmarcado: no contrato costuma ser o da própria empresa (rodapé).
+  simples(/(?:\(\d{2}\)|\b\d{2})\s?9?\d{4}-\d{4}\b/g, 'texto', 'Telefone', 'telefone', false, 0, 'telefone'),
   simples(/\b\d{2}\/\d{2}\/\d{4}\b/g, 'data', 'Data', 'data'),
   // "01 de novembro de 2023": vira o extenso da data digitada.
   (texto, paragrafo) =>
@@ -194,6 +203,7 @@ export function detectarCandidatos(paragrafos: string[], fixos: Set<string> = va
     candidatos.push({
       id: p.id,
       tipo: p.tipo,
+      ...(p.formato ? { formato: p.formato } : {}),
       valor: p.valor,
       rotuloTipo: p.rotuloTipo,
       nomeSugerido: nome,

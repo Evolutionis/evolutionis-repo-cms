@@ -7,7 +7,7 @@
  * busca-e-troca ingênua.
  */
 import PizZip from 'pizzip';
-import { ErroDeDados, prepararDados, validarCampos } from '../src/contratos/campos';
+import { ErroDeDados, aplicarFormato, cnpjValido, cpfValido, formatoPeloNome, prepararDados, validarCampos } from '../src/contratos/campos';
 import { detectarCandidatos } from '../src/contratos/deteccao';
 import { abrirDocx, aplicarTrocas, gerarBuffer, textoDosParagrafos } from '../src/contratos/docx';
 import { analisar, camposDosMarcadores, criarModeloEmBranco, preencher } from '../src/contratos/modelo';
@@ -141,10 +141,45 @@ console.log('\ncampos.ts — dados digitados viram texto do contrato');
   } catch (e) {
     const p = (e as ErroDeDados).problemas ?? [];
     ok(p.length === 5, 'junta todos os problemas de uma vez', JSON.stringify(p));
-    ok(p.some((x) => x.includes('Inicio: data inválida')), 'recusa 31/02');
+    ok(p.some((x) => x.includes('Início: data inválida')), 'recusa 31/02');
   }
   lanca(() => validarCampos([{ nome: 'valor_extenso', tipo: 'texto' }]), 'inválido', 'nome não pode terminar em _extenso');
+  igual(
+    validarCampos([{ nome: 'cnpj_unidade', tipo: 'texto' }, { nome: 'razao_social', tipo: 'texto' }, { nome: 'data_inicio', tipo: 'data' }]).map((c) => c.rotulo),
+    ['CNPJ unidade', 'Razão social', 'Data início'],
+    'rótulo com sigla e acento',
+  );
   lanca(() => validarCampos([{ nome: 'a', tipo: 'texto' }, { nome: 'a', tipo: 'texto' }]), 'repetido', 'nome repetido');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\ncampos.ts — formatos (CNPJ, CPF, CEP, telefone, e-mail)');
+
+{
+  ok(cnpjValido('12.ABC.345/01DE-35'), 'CNPJ alfanumérico: exemplo oficial da Receita (12.ABC.345/01DE-35)');
+  ok(!cnpjValido('12.ABC.345/01DE-34'), 'CNPJ alfanumérico com dígito errado é recusado');
+  ok(cnpjValido('11.222.333/0001-81') && !cnpjValido('11.222.333/0001-82'), 'CNPJ numérico confere os dígitos');
+  ok(!cnpjValido('00.000.000/0000-00'), 'CNPJ com todos os caracteres iguais é recusado');
+  ok(cpfValido('123.456.789-09') && !cpfValido('123.456.789-00') && !cpfValido('111.111.111-11'), 'CPF confere os dígitos');
+  igual(aplicarFormato('cnpj', '12abc34501de35'), { valor: '12.ABC.345/01DE-35' }, 'CNPJ digitado em minúsculas sai pontuado e em maiúsculas');
+  igual(aplicarFormato('cpf', '12345678909'), { valor: '123.456.789-09' }, 'CPF sai pontuado');
+  igual(aplicarFormato('cep', '18143190'), { valor: '18143-190' }, 'CEP sai com hífen');
+  igual(aplicarFormato('telefone', '11999998888'), { valor: '(11) 99999-8888' }, 'celular com DDD');
+  igual(aplicarFormato('telefone', '1136451781'), { valor: '(11) 3645-1781' }, 'fixo com DDD');
+  igual(aplicarFormato('email', ' Contato@Empresa.com.br '), { valor: 'contato@empresa.com.br' }, 'e-mail sai em minúsculas');
+  ok('erro' in aplicarFormato('telefone', '3645-1781'), 'telefone sem DDD é recusado');
+  igual(
+    [formatoPeloNome('cnpj_unidade'), formatoPeloNome('cpf'), formatoPeloNome('telefone_contato'), formatoPeloNome('cepa')],
+    ['cnpj', 'cpf', 'telefone', undefined],
+    'formato deduzido pelo nome do campo',
+  );
+  const campos = validarCampos([{ nome: 'cpf', tipo: 'texto', formato: 'cpf' }]);
+  try {
+    prepararDados(campos, { cpf: '123.456.789-00' });
+    ok(false, 'recusa CPF inválido ao gerar');
+  } catch (e) {
+    ok(((e as ErroDeDados).problemas ?? []).some((p) => p.includes('CPF inválido')), 'recusa CPF inválido ao gerar');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -169,6 +204,11 @@ console.log('\ndeteccao.ts — sugestões de campo');
   const porId = new Map(c.map((x) => [x.id, x]));
   ok(porId.has('cnpj:11.222.333/0001-81'), 'acha CNPJ partido');
   ok(porId.has('cpf:123.456.789-09') && porId.has('rg:12.345.678-9'), 'acha CPF e RG');
+  igual(
+    [porId.get('cnpj:11.222.333/0001-81')?.formato, porId.get('cpf:123.456.789-09')?.formato, porId.get('rg:12.345.678-9')?.formato],
+    ['cnpj', 'cpf', undefined],
+    'CNPJ e CPF detectados já vêm com formato; RG fica texto livre',
+  );
   const valor = porId.get('valor:47.996,35');
   igual(valor?.nomeSugerido, 'valor_mensal', 'nome sugerido pelo rótulo ao lado');
   igual(valor?.variantes[0].molde, 'R$ {{§}} ({{§_Extenso}})', 'valor com extenso vira valor + extenso com maiúscula');
@@ -208,7 +248,7 @@ console.log('\nmodelo.ts — contrato preenchido → modelo em branco → contra
 
   const gerado = preencher(modelo.arquivo, modelo.campos, {
     razao_social: 'Padaria Boa Massa Ltda.',
-    cnpj: '99.888.777/0001-66',
+    cnpj: '99888777000100', // sem pontuação: a máscara é aplicada ao gerar
     valor_mensal: '1.234,50',
     vigencia_meses: '12',
     inicio: '2027-02-01',
@@ -216,11 +256,12 @@ console.log('\nmodelo.ts — contrato preenchido → modelo em branco → contra
   });
   const g = texto(gerado);
   ok(g.includes('– PADARIA BOA MASSA LTDA.'), 'título sai em maiúsculas', g);
-  ok(g.includes('CNPJ: 99.888.777/0001-66'), 'CNPJ novo');
+  ok(g.includes('CNPJ: 99.888.777/0001-00'), 'CNPJ novo, já com a pontuação');
   ok(g.includes('R$ 1.234,50 (Mil duzentos e trinta e quatro reais e cinquenta centavos).'), 'valor novo com extenso calculado');
   ok(g.includes('12 (doze) meses'), 'vigência nova com extenso');
   ok(g.includes('INÍCIO: 01/02/2027') && g.includes('Sorocaba, 15 de janeiro de 2027.'), 'datas novas');
   ok(!/\{\{|\}\}/.test(g), 'nenhum marcador sobra no contrato gerado');
+  igual(modelo.campos.find((c) => c.nome === 'cnpj')?.formato, 'cnpj', 'campo criado de um CNPJ detectado guarda o formato');
 
   {
     // CPF marcado e, ao mesmo tempo, a linha inteira do representante selecionada:
@@ -263,10 +304,10 @@ console.log('\nmodelo.ts — Word que já chega com marcadores e lista');
   igual(a.modo, 'marcado', 'Word com {{ }} é analisado como modelo pronto');
   const campos = camposDosMarcadores(marcado);
   igual(
-    campos.map((c) => [c.nome, c.tipo, (c.itens ?? []).map((i) => `${i.nome}:${i.tipo}`).join(',')]),
+    campos.map((c) => [c.nome, c.tipo, (c.itens ?? []).map((i) => `${i.nome}:${i.formato ?? i.tipo}`).join(',')]),
     [
       ['razao_social', 'texto', ''],
-      ['unidades', 'lista', 'nome:texto,cnpj:texto,valor:moeda'],
+      ['unidades', 'lista', 'nome:texto,cnpj:cnpj,valor:moeda'],
       ['vigencia_meses', 'numero', ''],
     ],
     'campos saem dos marcadores; derivados e totais não são pedidos',
