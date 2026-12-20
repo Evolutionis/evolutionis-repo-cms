@@ -410,6 +410,130 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .spinner.escuro { border-color: rgba(30,78,121,.25); border-top-color: var(--brand); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ---------------- contratos ----------------
+   Aba Contratos (components/contratos). Reaproveita cartões, tabela e notas do
+   painel; aqui só o que é próprio das três telas. */
+
+.contratos-cab h2, .contratos-volta h2 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.contratos-cab { margin-bottom: 10px; }
+.contratos-cab .hint { margin-top: 2px; }
+.contratos-volta { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.contratos-volta .link { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+
+.contratos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.contrato-card { margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; }
+.contrato-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.contrato-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }
+.contrato-acoes .btn-primary svg { margin-right: 3px; }
+
+@media (min-width: 901px) {
+  .contratos-tabela .tabela-cab, .contratos-tabela .tabela-linha {
+    grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 150px 210px;
+  }
+}
+
+.arquivo-soltar {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1.5px dashed var(--line-forte); background: var(--tint-2); color: var(--brand);
+  padding: 22px; border-radius: var(--raio); font-weight: 600;
+}
+.arquivo-soltar:hover:not(:disabled) { border-color: var(--brand); }
+.arquivo-escolhido { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+.arquivo-escolhido > div { flex: 1; min-width: 0; }
+.arquivo-escolhido b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arquivo-ico {
+  width: 36px; height: 36px; border-radius: 8px; background: var(--tint-2); color: var(--brand);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+
+.contratos-servico { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.contratos-servico .opcao {
+  display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--card); cursor: pointer;
+}
+.contratos-servico .opcao.ativa { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(30,78,121,.08); }
+.contratos-servico .opcao .check { font-weight: 500; }
+.contratos-servico .opcao .hint { margin-top: 0; }
+
+.campos-lista { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.campo-linha {
+  display: grid; grid-template-columns: auto minmax(0,1fr) 200px; gap: 12px; align-items: center;
+  padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--card);
+}
+.campos-lista > :last-child .campo-linha, .campos-lista > .campo-linha:last-child { border-bottom: none; }
+.campo-linha:not(.marcado) { background: var(--paper); }
+.campo-linha:not(.marcado) b { color: var(--muted); }
+.campo-linha input[type=checkbox] { width: auto; accent-color: var(--brand); }
+.campo-linha .campo-info { grid-column: span 1; min-width: 0; }
+.campo-linha:has(> .campo-info:first-child) { grid-template-columns: minmax(0,1fr) 200px; }
+.campo-linha b { font-weight: 500; }
+.campo-contexto { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campo-nome { font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 7px 10px; }
+.campo-itens { padding-left: 22px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.campo-itens .campo-linha { background: transparent; }
+
+.manual-linha { display: grid; grid-template-columns: minmax(0,1fr) 200px 36px auto; gap: 8px; align-items: center; }
+.manual-conta { font-size: 12px; color: var(--muted); text-align: right; }
+.manual-conta.erro { color: var(--erro); font-weight: 600; }
+
+.contratos-rail { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.contratos-rail .link { align-self: center; }
+
+.contratos-form { border: none; padding: 0; margin: 0; min-width: 0; }
+.contratos-form:disabled { opacity: .75; }
+.form-grade { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 12px; }
+.form-grade .field.largo { grid-column: 1 / -1; }
+.contrato-item { padding: 12px 14px 0; }
+.contrato-item-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.contrato-item-cab b { flex: 1; font-weight: 600; }
+
+.resumo-valor { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.resumo-valor b { font-size: 22px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; color: var(--ink); }
+.resumo-linhas { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.resumo-linhas span:nth-child(odd) { color: var(--muted); }
+.resumo-linhas span:nth-child(even) { text-align: right; }
+.contratos-rail .btn-primary svg, .contratos-rail .btn-ghost svg { vertical-align: -2px; }
+
+.conversao { margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 8px; }
+.conversao.erro { border-color: var(--erro); }
+.conversao-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.conversao-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.conversao-checks li { display: flex; gap: 6px; align-items: flex-start; }
+.conversao-checks svg { flex-shrink: 0; margin-top: 2px; }
+.conversao-checks .bom svg { color: var(--ok); }
+.conversao-checks .atencao svg { color: #b7791f; }
+.conversao-checks .ruim { color: var(--erro); font-weight: 500; }
+.conversao-faltando { color: var(--muted); font-size: 12px; padding-left: 20px; word-break: break-word; }
+.conversao-ok { font-weight: 500; }
+.conversao-ok input { accent-color: var(--brand); }
+
+.texto-contrato { border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
+.selecao-barra {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; min-height: 48px;
+  border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.selecao-barra.ativa { background: var(--tint-2); }
+.selecao-barra .hint svg { vertical-align: -3px; margin-right: 4px; }
+.selecao-barra .campo-nome { width: 190px; }
+.selecao-texto { flex: 1; min-width: 160px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selecao-erro { flex: 1; color: var(--erro); font-size: 12.5px; font-weight: 500; }
+.selecao-dica { flex-basis: 100%; }
+.texto-contrato-corpo {
+  max-height: 420px; overflow: auto; padding: 12px 16px;
+  font-family: Georgia, 'Times New Roman', serif; font-size: 13.5px; line-height: 1.6; color: var(--ink-2);
+}
+.texto-contrato-corpo p { margin: 0 0 8px; }
+.texto-contrato-corpo ::selection { background: rgba(30,78,121,.25); }
+.texto-contrato-corpo mark { background: #fdf1c7; color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: inset 0 -1px 0 #e7c65a; }
+
+@media (max-width: 900px) {
+  .contratos-servico, .form-grade { grid-template-columns: 1fr; }
+  .campo-linha { grid-template-columns: auto minmax(0,1fr); }
+  .campo-linha .campo-nome { grid-column: 1 / -1; }
+  .manual-linha { grid-template-columns: minmax(0,1fr) 36px auto; }
+  .manual-linha .campo-nome { grid-column: 1 / 2; }
+}
+
 /* ---------------- telas menores ----------------
    Abaixo de 1180px a coluna da direita desce para o fim do conteúdo; abaixo de
    900px a lateral vira faixa no topo. O painel é de mesa, mas conferir o site
