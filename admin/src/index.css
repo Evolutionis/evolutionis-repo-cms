@@ -89,6 +89,20 @@ a { color: inherit; text-decoration: none; }
 .side-nav svg, .side-item svg { flex-shrink: 0; color: var(--muted); }
 .side-nav button.ativo svg { color: var(--brand); }
 
+/* Pasta "Contratos": assunto à parte do site, abre e fecha. */
+/* separada do "Site" por uma linha: não há título de grupo, a pasta já é o título */
+.side-nav .side-pasta { margin-top: 14px; position: relative; }
+.side-nav .side-pasta::before { content: ''; position: absolute; left: 4px; right: 4px; top: -8px; border-top: 1px solid var(--line); }
+.side-nav .side-pasta.ativo { background: none; color: var(--ink); }
+.side-nav .side-pasta.ativo svg { color: var(--brand); }
+.side-seta { margin-left: auto; transition: transform .15s; }
+.side-seta.fechada { transform: rotate(-90deg); }
+.side-sub { margin: 2px 0 4px 17px; padding-left: 8px; border-left: 1px solid var(--line); }
+.side-sub button { font-size: 13px; padding-top: 6px; padding-bottom: 6px; }
+.chip-botao { border: none; cursor: pointer; font: inherit; }
+.chip-botao:hover:not(:disabled) { color: var(--brand); }
+.chip-botao:disabled { cursor: default; }
+
 .side-pe { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .side-quem { flex: 1; min-width: 0; line-height: 1.25; }
 .side-quem b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -556,6 +570,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .side-nav { display: flex; align-items: center; gap: 4px; padding: 0; overflow: visible; flex: 1; min-width: 0; }
   .side-nav button, .side-item { width: auto; white-space: nowrap; padding: 7px 10px; }
   .side-grupo { display: none; }
+  .side-sub, .side-seta { display: none; }
+  .side-nav .side-pasta { margin-top: 0; }
+  .side-nav .side-pasta::before { display: none; }
   /* "Abrir o site" some da faixa: o mesmo link está no botão "Ver o site" ao
      lado do título, e os dois juntos não cabem. */
   .side-item { display: none; }

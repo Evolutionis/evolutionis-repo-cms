@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FileDown, FileText, FolderPlus, Plus, Trash2, Upload, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { quando } from './util';
@@ -6,14 +7,19 @@ import { NovoModelo } from './NovoModelo';
 import { PreencherContrato } from './PreencherContrato';
 
 /* ================================================================
-   Contratos — três telas dentro da mesma aba:
-     início            → serviços (as "pastas") e últimos contratos gerados
-     novo modelo       → sobe um contrato .docx e marca o que muda
-     preencher         → formulário do modelo, gera Word e PDF
+   Contratos — telas da pasta "Contratos" do menu lateral:
+     servicos     → serviços (as "pastas") com o modelo de cada um
+     gerados      → contratos já gerados, com download e exclusão
+     novoModelo   → sobe um contrato (Word ou PDF) e marca o que muda
+     preencher    → formulário do modelo, gera Word e PDF (aberto de um serviço)
+
+   O menu manda em `secao`; `navegacao` muda a cada clique, para que clicar
+   de novo no item da tela atual também volte ao começo dela. A tela em que
+   o usuário está volta por onTela, para o menu acender o item certo.
    ================================================================ */
 
-export function Contratos({ showToast, role }) {
-  const [tela, setTela] = useState({ nome: 'inicio' });
+export function Contratos({ showToast, role, secao = 'servicos', navegacao = 0, onTela }) {
+  const [tela, setTela] = useState({ nome: secao });
   const [servicos, setServicos] = useState(null);
   const [contratos, setContratos] = useState(null);
 
@@ -33,8 +39,24 @@ export function Contratos({ showToast, role }) {
     carregar();
   }, [carregar]);
 
+  // Clique no menu: vai para a seção pedida (o primeiro render já nasce nela).
+  const primeiro = useRef(true);
+  useEffect(() => {
+    if (primeiro.current) {
+      primeiro.current = false;
+      return;
+    }
+    setTela({ nome: secao });
+    if (secao !== 'novoModelo') carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navegacao]);
+
+  useEffect(() => {
+    onTela?.(tela.nome);
+  }, [tela.nome, onTela]);
+
   const voltar = useCallback(() => {
-    setTela({ nome: 'inicio' });
+    setTela({ nome: 'servicos' });
     carregar();
   }, [carregar]);
 
@@ -44,7 +66,7 @@ export function Contratos({ showToast, role }) {
         servicos={servicos || []}
         servicoInicial={tela.servicoId}
         showToast={showToast}
-        onCancelar={() => setTela({ nome: 'inicio' })}
+        onCancelar={() => setTela({ nome: 'servicos' })}
         onCriado={voltar}
       />
     );
@@ -62,6 +84,8 @@ export function Contratos({ showToast, role }) {
 
   return (
     <Inicio
+      mostrar={tela.nome === 'gerados' ? 'gerados' : 'servicos'}
+      onVerGerados={() => setTela({ nome: 'gerados' })}
       servicos={servicos}
       contratos={contratos}
       role={role}
@@ -73,7 +97,7 @@ export function Contratos({ showToast, role }) {
   );
 }
 
-function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoModelo, onPreencher }) {
+function Inicio({ mostrar, onVerGerados, servicos, contratos, role, showToast, onRecarregar, onNovoModelo, onPreencher }) {
   const [modalServico, setModalServico] = useState(false);
   const [busy, setBusy] = useState(null);
 
@@ -106,9 +130,15 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
     <div className="colunas sem-rail">
       <div className="col-principal contratos">
         <div className="barra" style={{ padding: 0, marginBottom: 12 }}>
-          <span className="pill">
-            <FileText size={13} /> {servicos ? `${servicos.length} ${servicos.length === 1 ? 'serviço' : 'serviços'}` : '— serviços'}
-          </span>
+          {mostrar === 'servicos' ? (
+            <span className="pill">
+              <FileText size={13} /> {servicos ? `${servicos.length} ${servicos.length === 1 ? 'serviço' : 'serviços'}` : '— serviços'}
+            </span>
+          ) : (
+            <span className="pill">
+              <FileText size={13} /> {contratos ? `${contratos.length} ${contratos.length === 1 ? 'contrato' : 'contratos'}` : '— contratos'}
+            </span>
+          )}
           <div className="barra-dir">
             <button className="btn-ghost btn-sm" onClick={() => setModalServico(true)}>
               <FolderPlus size={14} /> Novo serviço
@@ -119,6 +149,8 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
           </div>
         </div>
 
+        {mostrar === 'servicos' && (
+          <>
         <div className="contratos-cab">
           <h2>Serviços</h2>
           <p className="hint">Cada serviço guarda um modelo em branco e os contratos já preenchidos a partir dele.</p>
@@ -127,7 +159,7 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
         {servicos === null && <p className="empty">Carregando…</p>}
         {servicos?.length === 0 && (
           <p className="empty">
-            Nenhum serviço ainda. Comece em <b>Adicionar contrato base</b> com um contrato em Word já assinado.
+            Nenhum serviço ainda. Comece em <b>Adicionar contrato base</b> com um contrato já assinado, em Word ou PDF.
           </p>
         )}
 
@@ -141,9 +173,9 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
                     <div className="contrato-chips">
                       <span className="chip-mono">v{s.modelo.versao}</span>
                       <span className="chip">{s.modelo.totalCampos} campos</span>
-                      <span className="chip">
+                      <button className="chip chip-botao" onClick={onVerGerados} disabled={!s.totalContratos}>
                         {s.totalContratos} {s.totalContratos === 1 ? 'contrato' : 'contratos'}
-                      </span>
+                      </button>
                     </div>
                     <p className="hint" style={{ marginTop: 0 }}>
                       Modelo de {s.modelo.nomeOriginal} · {quando(s.modelo.createdAt)}
@@ -180,9 +212,14 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
           </div>
         )}
 
-        <div className="contratos-cab" style={{ marginTop: 24 }}>
-          <h2>Últimos contratos gerados</h2>
-          <p className="hint">Word e PDF gerados a partir dos modelos. O PDF é montado na hora do download.</p>
+          </>
+        )}
+
+        {mostrar === 'gerados' && (
+          <>
+        <div className="contratos-cab">
+          <h2>Contratos gerados</h2>
+          <p className="hint">Os 50 mais recentes. Word e PDF; o PDF é montado na hora do download.</p>
         </div>
 
         {contratos === null && <p className="empty">Carregando…</p>}
@@ -236,6 +273,8 @@ function Inicio({ servicos, contratos, role, showToast, onRecarregar, onNovoMode
             ))}
           </div>
         )}
+          </>
+        )}
       </div>
 
       {modalServico && (
@@ -270,7 +309,9 @@ function NovoServico({ onClose, onCriado, showToast }) {
     }
   }
 
-  return (
+  // Portal no <body>: o modal não depende de nenhum contêiner do layout
+  // (um ancestral com transform/filter prenderia o position: fixed nele).
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Fechar">
@@ -293,6 +334,7 @@ function NovoServico({ onClose, onCriado, showToast }) {
           {busy ? <span className="spinner" /> : 'Criar serviço'}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

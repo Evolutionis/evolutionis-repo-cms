@@ -4,6 +4,7 @@ import {
   RotateCcw, ChevronsDownUp, ChevronsUpDown, Layers, CheckCircle2, PanelLeftClose,
   Rocket, Eye, Globe, AlertTriangle, KeyRound, Users as IconUsuarios,
   ShieldCheck, ShieldAlert, Plus, Trash2, X, FileSignature,
+  ChevronDown, FolderOpen, Upload, FileText,
 } from 'lucide-react';
 import { api, getToken, getUser, getRoleHint } from './lib/api';
 import { SECTION_SCHEMA } from './lib/schema';
@@ -160,12 +161,23 @@ const ABAS = {
   edit: { rotulo: 'Conteúdo', icone: PencilLine, titulo: 'Conteúdo do site' },
   versions: { rotulo: 'Versões', icone: History, titulo: 'Versões publicadas' },
   // Não mexe no site: modelos de contrato e contratos gerados (components/contratos).
-  contratos: { rotulo: 'Contratos', icone: FileSignature, titulo: 'Contratos', chip: 'Modelos e preenchidos' },
+  // pasta:true tira do grupo "Painel" — tem a própria pasta no menu (SECOES_CONTRATOS).
+  contratos: { rotulo: 'Contratos', icone: FileSignature, titulo: 'Contratos', pasta: true },
   // admin:true esconde o item do menu para quem não é ADMIN — o backend já
   // recusa a rota para EDITOR (RolesGuard), isto é só não oferecer o que a
   // pessoa não pode usar.
   users: { rotulo: 'Usuários', icone: IconUsuarios, titulo: 'Usuários do painel', admin: true },
 };
+
+// Pasta "Contratos" no menu lateral: assunto separado do conteúdo do site,
+// por isso fica fora do grupo "Painel". Cada item abre uma tela da aba.
+const SECOES_CONTRATOS = [
+  { chave: 'servicos', rotulo: 'Serviços e modelos', icone: FolderOpen },
+  { chave: 'novoModelo', rotulo: 'Novo contrato base', icone: Upload },
+  { chave: 'gerados', rotulo: 'Contratos gerados', icone: FileText },
+];
+// "Novo contrato" é aberto a partir de um serviço: acende o item do serviço.
+const ROTULO_TELA_CONTRATOS = { servicos: 'Serviços e modelos', novoModelo: 'Adicionar contrato base', gerados: 'Contratos gerados', preencher: 'Novo contrato' };
 
 const CHAVES = Object.keys(SECTION_SCHEMA);
 
@@ -288,6 +300,18 @@ function Dashboard({ onLogout, toast, showToast }) {
   // Nada novo para promover quando os dois apontam para a mesma versão.
   const sincronizado = !!atualHomolog && atualHomolog.id === atualProd?.id;
 
+  // Pasta "Contratos" do menu. secao/navegacao vão para a aba (cada clique no
+  // menu conta, mesmo repetido); telaContratos volta dela para acender o item.
+  const [pastaContratos, setPastaContratos] = useState(true);
+  const [secaoContratos, setSecaoContratos] = useState('servicos');
+  const [navContratos, setNavContratos] = useState(0);
+  const [telaContratos, setTelaContratos] = useState('servicos');
+  const irContratos = (secao) => {
+    setTab('contratos');
+    setSecaoContratos(secao);
+    setNavContratos((n) => n + 1);
+  };
+
   return (
     <div className={`app ${lateral ? '' : 'sem-lateral'}`}>
       <Toast toast={toast} />
@@ -304,6 +328,7 @@ function Dashboard({ onLogout, toast, showToast }) {
         <nav className="side-nav">
           <p className="side-grupo">Painel</p>
           {Object.entries(ABAS).map(([chave, a]) => {
+            if (a.pasta) return null;
             if (a.admin && perfil.role !== 'ADMIN') return null;
             const Ico = a.icone;
             return (
@@ -320,6 +345,36 @@ function Dashboard({ onLogout, toast, showToast }) {
           <a className="side-item" href={URL_PROD} target="_blank" rel="noreferrer">
             <Globe size={16} /> Site do cliente
           </a>
+
+          <button
+            className={`side-pasta ${tab === 'contratos' ? 'ativo' : ''}`}
+            aria-expanded={pastaContratos}
+            onClick={() => {
+              // De fora da aba: entra nela com a pasta aberta. Já dentro: abre/fecha.
+              if (tab !== 'contratos') {
+                irContratos('servicos');
+                setPastaContratos(true);
+              } else {
+                setPastaContratos((aberta) => !aberta);
+              }
+            }}
+          >
+            <FileSignature size={16} /> Contratos
+            <ChevronDown size={14} className={`side-seta ${pastaContratos ? '' : 'fechada'}`} />
+          </button>
+          {pastaContratos && (
+            <div className="side-sub">
+              {SECOES_CONTRATOS.map((sec) => {
+                const Ico = sec.icone;
+                const ativa = tab === 'contratos' && (telaContratos === sec.chave || (telaContratos === 'preencher' && sec.chave === 'servicos'));
+                return (
+                  <button key={sec.chave} className={ativa ? 'ativo' : ''} onClick={() => irContratos(sec.chave)}>
+                    <Ico size={15} /> {sec.rotulo}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         <div className="side-pe">
@@ -347,7 +402,9 @@ function Dashboard({ onLogout, toast, showToast }) {
             )}
             <span className="ws">EV</span>
             <h1>{ABAS[tab].titulo}</h1>
-            <span className="chip">{ABAS[tab].chip || 'Site institucional'}</span>
+            <span className="chip">
+              {tab === 'contratos' ? ROTULO_TELA_CONTRATOS[telaContratos] : ABAS[tab].chip || 'Site institucional'}
+            </span>
           </div>
           <div className="topo-acoes">
             {tab !== 'contratos' && (
@@ -374,7 +431,15 @@ function Dashboard({ onLogout, toast, showToast }) {
         )}
 
         {/* Contratos monta as próprias colunas: duas das três telas têm coluna lateral. */}
-        {tab === 'contratos' && <Contratos showToast={showToast} role={perfil.role} />}
+        {tab === 'contratos' && (
+          <Contratos
+            showToast={showToast}
+            role={perfil.role}
+            secao={secaoContratos}
+            navegacao={navContratos}
+            onTela={setTelaContratos}
+          />
+        )}
 
         {tab !== 'contratos' && (
         <div className={`colunas ${tab === 'edit' ? '' : 'sem-rail'}`}>
