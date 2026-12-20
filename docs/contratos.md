@@ -92,21 +92,21 @@ e `{{<lista>_<campo>_juntos}}` (os valores separados por ` | `).
 
 ### PDF em produção
 
-Duas peças fora do Node, nenhuma no ambiente padrão do Railway:
+Duas peças fora do Node:
 
 - **LibreOffice**: gera o PDF dos contratos e conta as páginas do Word
-  convertido. Sem ele, o Word é gerado normalmente e o botão de PDF avisa.
-- **Python + pdf2docx** (`pip install pdf2docx`): converte o contrato base em
-  PDF. Sem ele, enviar PDF responde que a conversão não está instalada e pede
-  o Word.
+  convertido.
+- **Python + pdf2docx**: converte o contrato base em PDF.
 
-### Detalhes do LibreOffice
+As duas vêm no `backend/Dockerfile`, junto com as fontes Liberation (mesmas
+medidas de Arial e Times New Roman, para o PDF sair com a paginação do Word).
+Com o Dockerfile na pasta do serviço, o Railway constrói por ele; o comando
+de início continua `npm start` (migrate + seed + servidor). A imagem fica
+algumas centenas de MB maior por causa do LibreOffice.
 
-A conversão para PDF usa o LibreOffice, que **não vem no ambiente padrão do
-Railway**. Sem ele, o Word é gerado normalmente e o botão de PDF responde que o
-LibreOffice não está instalado. Para ligar, inclua o pacote na build do backend
-(por exemplo, `libreoffice` em `nixPkgs` num `nixpacks.toml`, ou um Dockerfile com
-`apt-get install -y libreoffice-writer`). A imagem cresce algumas centenas de MB.
+Sem essas peças (rodando local sem LibreOffice, por exemplo), o Word é gerado
+normalmente, o botão de PDF avisa que o LibreOffice não está instalado e o
+envio de PDF pede o Word.
 
 ## Limites
 
