@@ -494,6 +494,25 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .resumo-linhas span:nth-child(even) { text-align: right; }
 .contratos-rail .btn-primary svg, .contratos-rail .btn-ghost svg { vertical-align: -2px; }
 
+.texto-contrato { border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
+.selecao-barra {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; min-height: 48px;
+  border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.selecao-barra.ativa { background: var(--tint-2); }
+.selecao-barra .hint svg { vertical-align: -3px; margin-right: 4px; }
+.selecao-barra .campo-nome { width: 190px; }
+.selecao-texto { flex: 1; min-width: 160px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selecao-erro { flex: 1; color: var(--erro); font-size: 12.5px; font-weight: 500; }
+.selecao-dica { flex-basis: 100%; }
+.texto-contrato-corpo {
+  max-height: 420px; overflow: auto; padding: 12px 16px;
+  font-family: Georgia, 'Times New Roman', serif; font-size: 13.5px; line-height: 1.6; color: var(--ink-2);
+}
+.texto-contrato-corpo p { margin: 0 0 8px; }
+.texto-contrato-corpo ::selection { background: rgba(30,78,121,.25); }
+.texto-contrato-corpo mark { background: #fdf1c7; color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: inset 0 -1px 0 #e7c65a; }
+
 @media (max-width: 900px) {
   .contratos-servico, .form-grade { grid-template-columns: 1fr; }
   .campo-linha { grid-template-columns: auto minmax(0,1fr); }

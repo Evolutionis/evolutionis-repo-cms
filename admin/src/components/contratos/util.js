@@ -79,3 +79,16 @@ export function contarNoTexto(paragrafos, texto) {
   }
   return n;
 }
+
+/** "Próximo reajuste" → "proximo_reajuste" (mesma regra do slug do backend). */
+export function slugNome(texto) {
+  const s = (texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+    .replace(/_+$/, '');
+  return /^[a-z]/.test(s) ? s : s ? `campo_${s}`.slice(0, 40) : '';
+}

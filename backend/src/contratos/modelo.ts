@@ -142,7 +142,8 @@ export interface ModeloCriado {
  */
 export function criarModeloEmBranco(arquivo: Buffer, selecoes: Selecao[], manuais: CampoManual[]): ModeloCriado {
   const zip = abrirDocx(arquivo);
-  const candidatos = new Map(detectarCandidatos(textoDosParagrafos(zip)).map((c) => [c.id, c]));
+  const paragrafos = textoDosParagrafos(zip);
+  const candidatos = new Map(detectarCandidatos(paragrafos).map((c) => [c.id, c]));
 
   const campos = new Map<string, Campo>();
   const problemas: string[] = [];
@@ -195,11 +196,28 @@ export function criarModeloEmBranco(arquivo: Buffer, selecoes: Selecao[], manuai
   if (campos.size === 0 && problemas.length === 0) problemas.push('Escolha pelo menos um campo.');
   if (problemas.length) throw new ErroDeDados(problemas);
 
+  // Antes de trocar: quais textos existem no contrato. Um campo que existia e
+  // terminou com zero trocas foi engolido por um trecho maior selecionado
+  // (o CEP dentro do endereço inteiro) — sai da lista de campos, sem erro.
+  const texto = paragrafos.join('\n');
+  const textoMinusculo = texto.toLocaleLowerCase('pt-BR');
+  const existia = new Set(
+    trocas
+      .filter((t) => (t.ignorarCaixa ? textoMinusculo.includes(t.trecho.toLocaleLowerCase('pt-BR')) : texto.includes(t.trecho)))
+      .map((t) => t.chave),
+  );
+
   const ocorrencias = aplicarTrocas(zip, trocas);
-  const sumidos = Object.entries(ocorrencias).filter(([, n]) => n === 0).map(([k]) => k);
+  const zerados = Object.entries(ocorrencias).filter(([, n]) => n === 0).map(([k]) => k);
+  const sumidos = zerados.filter((k) => !existia.has(k));
   if (sumidos.length) {
     throw new ErroDeDados([`Não achei no contrato o texto de: ${sumidos.join(', ')}. Confira se está escrito igual ao arquivo.`]);
   }
+  for (const k of zerados) {
+    campos.delete(k);
+    delete ocorrencias[k];
+  }
+  if (campos.size === 0) throw new ErroDeDados(['Nenhum campo sobrou depois de marcar o contrato.']);
 
   const arquivoModelo = gerarBuffer(zip);
   compilar(abrirDocx(arquivoModelo)); // garante que o docxtemplater aceita o resultado

@@ -13,9 +13,14 @@ branco** e gera contratos novos a partir dele, em Word e PDF.
 2. **Adicionar contrato base**: o operador envia um contrato em Word (`.docx`).
    O sistema acha os valores que costumam mudar (CNPJ, CPF, RG, CEP, e-mail,
    datas, valores em R$, números com extenso) e o operador marca quais viram
-   campo, dando um nome a cada um. Nome de cliente, representante e endereço não
-   têm formato fixo, então entram como **campos digitados**: o operador copia o
-   texto exato do contrato.
+   campo, dando um nome a cada um. O que a detecção não acha (nome do cliente,
+   representante, endereço, "janeiro/2024") o operador **seleciona no texto do
+   contrato**, que aparece na própria tela, e dá um nome. Também dá para colar o
+   texto exato na lista de campos adicionados.
+   - O que já vai virar campo fica destacado em amarelo.
+   - Selecionar um valor que a detecção achou só o marca na lista.
+   - Se um trecho selecionado contém outro campo (o endereço inteiro com o CEP
+     dentro), o trecho maior ganha e o menor sai da lista de campos.
 3. O **original é guardado sem alteração**. O modelo é uma cópia em que cada
    valor marcado vira um `{{marcador}}`. Subir outro contrato para o mesmo
    serviço cria a versão seguinte do modelo; contratos já gerados não mudam.

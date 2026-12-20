@@ -221,6 +221,17 @@ console.log('\nmodelo.ts — contrato preenchido → modelo em branco → contra
   ok(g.includes('INÍCIO: 01/02/2027') && g.includes('Sorocaba, 15 de janeiro de 2027.'), 'datas novas');
   ok(!/\{\{|\}\}/.test(g), 'nenhum marcador sobra no contrato gerado');
 
+  {
+    // CPF marcado e, ao mesmo tempo, a linha inteira do representante selecionada:
+    // o trecho maior ganha e o CPF sai da lista de campos em vez de dar erro.
+    const m = criarModeloEmBranco(
+      CONTRATO,
+      [{ id: 'cpf:123.456.789-09', nome: 'cpf' }],
+      [{ texto: 'Mariana Souza Prado – CPF: 123.456.789-09', nome: 'representante' }],
+    );
+    igual(m.campos.map((c) => c.nome), ['representante'], 'campo engolido por trecho maior sai da lista');
+    ok(texto(m.arquivo).includes('REPRESENTANTE LEGAL: {{representante}} – RG'), 'trecho maior vira um marcador só');
+  }
   lanca(
     () => criarModeloEmBranco(CONTRATO, [], [{ texto: 'Texto que não existe', nome: 'x_campo' }]),
     'Não achei',

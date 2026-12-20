@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { TIPOS, contarNoTexto, lerArquivoBase64, nomeValido } from './util';
+import { TextoDoContrato } from './TextoDoContrato';
 
 /* ================================================================
    Adicionar contrato base → modelo em branco.
@@ -73,6 +74,20 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
     [analise, escolhas],
   );
   const manuaisPreenchidos = manuais.filter((m) => m.texto.trim() || m.nome.trim());
+
+  // O que já vai virar campo: destacado no texto do contrato e com nome reservado.
+  const marcas = useMemo(
+    () => [
+      ...escolhidos.flatMap((c) => c.variantes.map((v) => ({ texto: v.trecho, nome: escolhas[c.id].nome }))),
+      ...manuaisPreenchidos.filter((m) => m.texto.trim()).map((m) => ({ texto: m.texto, nome: m.nome })),
+    ],
+    [escolhidos, escolhas, manuaisPreenchidos],
+  );
+  const nomesUsados = useMemo(() => new Set(marcas.map((m) => m.nome).filter(Boolean)), [marcas]);
+
+  // Trecho selecionado no texto entra como campo adicionado (ocupa a linha vazia, se houver).
+  const adicionarSelecao = (campo) =>
+    setManuais((ms) => [...ms.filter((m) => m.texto.trim() || m.nome.trim()), campo]);
 
   // Tudo que impede de criar, em frases que dizem o que fazer.
   const problemas = useMemo(() => {
@@ -268,12 +283,33 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
 
               <div className="field lista" style={{ marginTop: 14, marginBottom: 0 }}>
                 <div className="lista-topo">
-                  <label>Campos digitados</label>
+                  <label>Faltou algum? Selecione no contrato</label>
                   <span className="hint">nome do cliente, representante, endereço…</span>
                 </div>
                 <p className="hint lista-ajuda">
-                  Copie o texto exatamente como está no contrato. Onde ele aparecer em maiúsculas, o contrato gerado
-                  também sai em maiúsculas.
+                  Em amarelo, o que já vai virar campo. Selecione outro trecho, dê um nome e ele entra na lista
+                  abaixo. Onde o mesmo texto aparecer em maiúsculas, o contrato gerado também sai em maiúsculas.
+                </p>
+                <TextoDoContrato
+                  paragrafos={analise.paragrafos}
+                  marcas={marcas}
+                  candidatos={analise.candidatos}
+                  nomesUsados={nomesUsados}
+                  onAdicionar={adicionarSelecao}
+                  onMarcarCandidato={(id) => {
+                    mudarEscolha(id, { marcado: true });
+                    showToast('Esse valor já estava na lista: foi marcado.');
+                  }}
+                />
+              </div>
+
+              <div className="field lista" style={{ marginTop: 14, marginBottom: 0 }}>
+                <div className="lista-topo">
+                  <label>Campos adicionados</label>
+                  <span className="hint">selecionados acima ou digitados</span>
+                </div>
+                <p className="hint lista-ajuda">
+                  Dá para corrigir o nome aqui ou colar um texto direto, sem selecionar.
                 </p>
                 <div className="lista-itens">
                   {manuais.map((m, i) => {
@@ -349,7 +385,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
             <p>Os próximos contratos deste serviço saem do modelo, com valores por extenso calculados.</p>
             {analise?.modo === 'bruto' && (
               <p className="hint" style={{ marginTop: 0 }}>
-                {escolhidos.length} valores marcados · {manuaisPreenchidos.length} campos digitados
+                {escolhidos.length} valores marcados · {manuaisPreenchidos.length} campos adicionados
               </p>
             )}
             {analise && problemas.length > 0 && (
