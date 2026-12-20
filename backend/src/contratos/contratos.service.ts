@@ -9,9 +9,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { Campo, ErroDeDados, TipoCampo, validarCampos } from './campos';
-import { DocxInvalido } from './docx';
 import { CampoManual, Selecao, analisar, camposDosMarcadores, criarModeloEmBranco, preencher } from './modelo';
 import { PdfIndisponivel, docxParaPdf } from './pdf';
+import { ConversaoIndisponivel, LIMITE_TEXTO_FALTANDO, pdfParaDocx } from './conversao';
+import { DocxInvalido, abrirDocx, textoDosParagrafos } from './docx';
 
 /** Contrato de 10 MB já é muito; acima disso é quase certo que veio o arquivo errado. */
 export const TAMANHO_MAXIMO = 10 * 1024 * 1024;
@@ -25,8 +26,11 @@ export interface Arquivo {
 export interface CriarModeloBody {
   servicoId?: string;
   novoServico?: string;
+  /** Sempre um .docx: o enviado ou o convertido de PDF na análise. */
   fileName: string;
   base64: string;
+  /** Quando o contrato veio em PDF: o PDF, guardado como original. */
+  original?: { fileName: string; base64: string };
   /** Modo "bruto": valores detectados que viram campo. */
   selecoes?: Selecao[];
   /** Modo "bruto": textos digitados pelo operador (nome do cliente etc.). */
@@ -48,20 +52,22 @@ function http<T>(fn: () => T): T {
   }
 }
 
-function lerArquivo(fileName: string, base64: string): Buffer {
+function lerArquivo(fileName: string, base64: string, aceita: RegExp = /\.docx$/i): Buffer {
   if (!fileName || !base64) throw new BadRequestException('Envie o arquivo do contrato.');
-  if (/\.pdf$/i.test(fileName)) {
+  if (!aceita.test(fileName)) {
     throw new BadRequestException(
-      'Envie o contrato em Word (.docx). Um PDF não vira modelo editável sem perder a formatação; ' +
-        'se só existir o PDF, abra no Word, salve como .docx e confira antes de enviar.',
+      /\.pdf$/i.test(fileName)
+        ? 'Este PDF precisa passar pela conversão para Word antes. Envie de novo na tela de adicionar contrato base.'
+        : 'O arquivo precisa ser Word (.docx) ou PDF.',
     );
   }
-  if (!/\.docx$/i.test(fileName)) throw new BadRequestException('O arquivo precisa ser .docx.');
   if (base64.length > Math.ceil((TAMANHO_MAXIMO * 4) / 3) + 4) {
     throw new PayloadTooLargeException('O arquivo passa de 10 MB.');
   }
   return Buffer.from(base64, 'base64');
 }
+
+const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 
 /** Nome de arquivo seguro para o download (sem barra, aspas ou acento quebrado). */
 export function nomeDeArquivo(base: string, extensao: string): string {
@@ -133,21 +139,50 @@ export class ContratosService {
 
   // -------------------------------------------------------------- modelos
 
-  /** Lê o .docx e devolve campos (Word já marcado) ou valores sugeridos (contrato preenchido). */
-  analisar(fileName: string, base64: string) {
-    const arquivo = lerArquivo(fileName, base64);
-    return http(() => analisar(arquivo));
+  /**
+   * Lê o contrato e devolve campos (Word já marcado) ou valores sugeridos
+   * (contrato preenchido). PDF é convertido para Word antes, e a resposta
+   * leva o Word convertido e a conferência da conversão: é esse Word que a
+   * tela manda de volta para criar o modelo.
+   */
+  async analisar(fileName: string, base64: string) {
+    const arquivo = lerArquivo(fileName, base64, /\.(docx|pdf)$/i);
+    if (!ehPdf(fileName)) return http(() => analisar(arquivo));
+
+    let conv;
+    try {
+      conv = await pdfParaDocx(arquivo, (docx) => textoDosParagrafos(abrirDocx(docx)));
+    } catch (e) {
+      if (e instanceof ConversaoIndisponivel) throw new BadRequestException(e.message);
+      throw e;
+    }
+    const analise = http(() => analisar(conv.docx));
+    return {
+      ...analise,
+      conversao: {
+        fileName: fileName.replace(/\.pdf$/i, '.docx'),
+        base64: conv.docx.toString('base64'),
+        paginasPdf: conv.paginasPdf,
+        paginasWord: conv.paginasWord,
+        textoFaltando: conv.texto.faltando,
+        linhasFaltando: conv.texto.linhasFaltando,
+        limiteTextoFaltando: LIMITE_TEXTO_FALTANDO,
+      },
+    };
   }
 
   async criarModelo(body: CriarModeloBody, authorId: string) {
-    const original = lerArquivo(body.fileName, body.base64);
+    const docx = lerArquivo(body.fileName, body.base64);
+    // Veio de PDF: o modelo sai do Word convertido e o PDF fica como original.
+    const original = body.original ? lerArquivo(body.original.fileName, body.original.base64, /\.pdf$/i) : docx;
+    const nomeOriginal = (body.original?.fileName ?? body.fileName).slice(0, 200);
 
     const criado = http(() => {
-      const analise = analisar(original);
+      const analise = analisar(docx);
       if (analise.modo === 'marcado') {
-        return { arquivo: original, campos: this.ajustarTipos(camposDosMarcadores(original), body.campos), ocorrencias: {} };
+        return { arquivo: docx, campos: this.ajustarTipos(camposDosMarcadores(docx), body.campos), ocorrencias: {} };
       }
-      return criarModeloEmBranco(original, body.selecoes ?? [], body.manuais ?? []);
+      return criarModeloEmBranco(docx, body.selecoes ?? [], body.manuais ?? []);
     });
 
     const modelo = await this.prisma.$transaction(async (tx) => {
@@ -165,7 +200,7 @@ export class ContratosService {
           campos: criado.campos as unknown as Prisma.InputJsonValue,
           arquivoModelo: criado.arquivo,
           arquivoOriginal: original,
-          nomeOriginal: body.fileName.slice(0, 200),
+          nomeOriginal,
           authorId,
         },
         select: { id: true, servicoId: true, versao: true, campos: true },
@@ -234,7 +269,12 @@ export class ContratosService {
     });
     if (!m) throw new NotFoundException('Modelo não encontrado.');
     if (qual === 'original') {
-      return { dados: Buffer.from(m.arquivoOriginal!), nome: nomeDeArquivo(m.nomeOriginal.replace(/\.docx$/i, ''), 'docx'), tipo: DOCX };
+      const pdf = ehPdf(m.nomeOriginal);
+      return {
+        dados: Buffer.from(m.arquivoOriginal!),
+        nome: nomeDeArquivo(m.nomeOriginal.replace(/\.(docx|pdf)$/i, ''), pdf ? 'pdf' : 'docx'),
+        tipo: pdf ? 'application/pdf' : DOCX,
+      };
     }
     return {
       dados: Buffer.from(m.arquivoModelo!),

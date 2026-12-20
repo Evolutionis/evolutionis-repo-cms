@@ -12,6 +12,7 @@ import { detectarCandidatos } from '../src/contratos/deteccao';
 import { abrirDocx, aplicarTrocas, gerarBuffer, textoDosParagrafos } from '../src/contratos/docx';
 import { analisar, camposDosMarcadores, criarModeloEmBranco, preencher } from '../src/contratos/modelo';
 import { nomeDeArquivo } from '../src/contratos/contratos.service';
+import { conferirTexto, contarPaginas } from '../src/contratos/conversao';
 
 let falhas = 0;
 let total = 0;
@@ -288,6 +289,20 @@ console.log('\nmodelo.ts — Word que já chega com marcadores e lista');
 
   lanca(() => analisar(docx(['Valor: {{valor'])), 'marcadores com problema', 'marcador sem fechar dá erro legível');
   lanca(() => analisar(Buffer.from('não é zip')), '.docx válido', 'arquivo que não é .docx é recusado');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\nconversao.ts — conferência do PDF convertido para Word');
+
+{
+  const pdf = 'CONTRATANTE: Hunter Douglas\nexecuçãode serviços de limpeza\n12\nCNPJ: 48.775.191/0001-90';
+  const igualzinho = conferirTexto(pdf, ['CONTRATANTE: Hunter Douglas', 'execução de serviços de', 'limpeza', 'CNPJ: 48.775.191/0001-90']);
+  igual(igualzinho.faltando, 0, 'espaço a mais/menos e linha partida não contam como perda');
+  const perdeu = conferirTexto(pdf, ['CONTRATANTE: Hunter Douglas', 'execução de serviços de limpeza']);
+  ok(perdeu.faltando > 0.2, 'CNPJ que sumiu conta como perda', String(perdeu.faltando));
+  igual(perdeu.linhasFaltando, ['CNPJ: 48.775.191/0001-90'], 'diz qual linha sumiu');
+  const pdfFalso = Buffer.from('<< /Type /Pages /Kids [1 0 R 2 0 R] >> << /Type /Page >> << /Type/Page /Parent 1 >>', 'latin1');
+  igual(contarPaginas(pdfFalso), 2, 'conta /Type /Page sem contar /Type /Pages');
 }
 
 // ---------------------------------------------------------------------------

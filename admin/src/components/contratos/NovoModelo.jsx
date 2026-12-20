@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileText, Plus, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, FileDown, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { TIPOS, contarNoTexto, lerArquivoBase64, nomeValido } from './util';
 import { TextoDoContrato } from './TextoDoContrato';
@@ -13,7 +13,11 @@ import { TextoDoContrato } from './TextoDoContrato';
 
 export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, onCriado }) {
   const inputArquivo = useRef(null);
-  const [arquivo, setArquivo] = useState(null); // { nome, base64, tamanho }
+  // { nome, base64, tamanho } do .docx que vira modelo; vindo de PDF, também
+  // { original: { fileName, base64 }, conversao } com a conferência da conversão.
+  const [arquivo, setArquivo] = useState(null);
+  const [conferido, setConferido] = useState(false);
+  const [analisandoPdf, setAnalisandoPdf] = useState(false);
   const [analisando, setAnalisando] = useState(false);
   const [analise, setAnalise] = useState(null);
   const [erroArquivo, setErroArquivo] = useState('');
@@ -35,14 +39,10 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
     if (!f) return;
     setErroArquivo('');
     setAnalise(null);
-    if (/\.pdf$/i.test(f.name)) {
-      setErroArquivo(
-        'PDF não vira modelo editável sem perder a formatação. Abra o contrato no Word, salve como .docx e envie esse arquivo.',
-      );
-      return;
-    }
-    if (!/\.docx$/i.test(f.name)) {
-      setErroArquivo('Envie o contrato em Word (.docx).');
+    setConferido(false);
+    const pdf = /\.pdf$/i.test(f.name);
+    if (!pdf && !/\.docx$/i.test(f.name)) {
+      setErroArquivo('Envie o contrato em Word (.docx) ou PDF.');
       return;
     }
     if (f.size > 10 * 1024 * 1024) {
@@ -50,10 +50,21 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
       return;
     }
     setAnalisando(true);
+    setAnalisandoPdf(pdf);
     try {
       const base64 = await lerArquivoBase64(f);
       const r = await api.analisarContrato(f.name, base64);
-      setArquivo({ nome: f.name, base64, tamanho: f.size });
+      setArquivo(
+        r.conversao
+          ? {
+              nome: r.conversao.fileName,
+              base64: r.conversao.base64,
+              tamanho: f.size,
+              original: { fileName: f.name, base64 },
+              conversao: r.conversao,
+            }
+          : { nome: f.name, base64, tamanho: f.size },
+      );
       setAnalise(r);
       if (r.modo === 'bruto') {
         const inicial = {};
@@ -92,7 +103,13 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
   // Tudo que impede de criar, em frases que dizem o que fazer.
   const problemas = useMemo(() => {
     const p = [];
-    if (!analise) return ['Escolha o contrato em Word.'];
+    if (!analise) return ['Escolha o contrato em Word ou PDF.'];
+    const conv = arquivo?.conversao;
+    if (conv && conv.textoFaltando > conv.limiteTextoFaltando) {
+      p.push('A conversão do PDF perdeu texto demais. Envie o contrato em Word.');
+    } else if (conv && !conferido) {
+      p.push('Baixe o Word convertido, confira e marque que conferiu.');
+    }
     if (modoServico === 'existente' && !servicoId) p.push('Escolha o serviço.');
     if (modoServico === 'novo') {
       const n = novoServico.trim();
@@ -116,7 +133,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
       }
     }
     return p;
-  }, [analise, modoServico, servicoId, novoServico, servicos, escolhidos, escolhas, manuaisPreenchidos]);
+  }, [analise, arquivo, conferido, modoServico, servicoId, novoServico, servicos, escolhidos, escolhas, manuaisPreenchidos]);
 
   async function criar() {
     if (problemas.length) return showToast(problemas[0], 'err');
@@ -125,6 +142,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
       const body = {
         fileName: arquivo.nome,
         base64: arquivo.base64,
+        ...(arquivo.original ? { original: arquivo.original } : {}),
         ...(modoServico === 'existente' ? { servicoId } : { novoServico: novoServico.trim() }),
         ...(analise.modo === 'bruto'
           ? {
@@ -167,7 +185,10 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
         <div className="section-card">
           <div className="section-tit">
             <h3>1. Contrato original</h3>
-            <p className="hint">Um contrato já preenchido, em Word (.docx). O arquivo original não é alterado.</p>
+            <p className="hint">
+              Um contrato já preenchido, em Word (.docx) ou PDF. O arquivo original não é alterado. Se tiver o Word,
+              prefira: o modelo sai idêntico.
+            </p>
           </div>
           <div className="section-corpo">
             <input ref={inputArquivo} type="file" accept=".docx,.pdf" onChange={escolherArquivo} hidden />
@@ -175,7 +196,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
               <div className="arquivo-escolhido">
                 <span className="arquivo-ico"><FileText size={18} /></span>
                 <div>
-                  <b>{arquivo.nome}</b>
+                  <b>{arquivo.original?.fileName || arquivo.nome}</b>
                   <p className="hint" style={{ marginTop: 0 }}>
                     {(arquivo.tamanho / 1024).toFixed(0)} KB · {analise.paragrafos.length} parágrafos ·{' '}
                     {analise.modo === 'marcado' ? 'já tem marcadores {{ }}' : `${analise.candidatos.length} valores encontrados`}
@@ -186,8 +207,21 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
             ) : (
               <button className="arquivo-soltar" onClick={() => inputArquivo.current?.click()} disabled={analisando}>
                 {analisando ? <span className="spinner escuro" /> : <Upload size={18} />}
-                <span>{analisando ? 'Lendo o contrato…' : 'Escolher o contrato (.docx)'}</span>
+                <span>
+                  {!analisando
+                    ? 'Escolher o contrato (Word ou PDF)'
+                    : analisandoPdf
+                      ? 'É um PDF: convertendo para Word e conferindo o texto… (até 1 minuto)'
+                      : 'Lendo o contrato…'}
+                </span>
               </button>
+            )}
+            {arquivo?.conversao && !analisando && (
+              <ConferenciaPdf
+                conversao={arquivo.conversao}
+                conferido={conferido}
+                onConferido={setConferido}
+              />
             )}
             {erroArquivo && <div className="nota-ambiente">{erroArquivo}</div>}
           </div>
@@ -422,6 +456,67 @@ function CampoTipo({ campo, onTipo }) {
         <select value={campo.tipo} onChange={(e) => onTipo(e.target.value)} className="campo-nome" aria-label={`Tipo de ${campo.rotulo}`}>
           {['texto', 'moeda', 'numero', 'data'].map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}
         </select>
+      )}
+    </div>
+  );
+}
+
+/** O que a conversão de PDF fez com o contrato, para o operador decidir se serve. */
+function ConferenciaPdf({ conversao, conferido, onConferido }) {
+  const perdeuDemais = conversao.textoFaltando > conversao.limiteTextoFaltando;
+  const pct = (100 - conversao.textoFaltando * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const paginasMudaram = conversao.paginasWord !== null && conversao.paginasWord !== conversao.paginasPdf;
+
+  function baixarWord() {
+    const bin = atob(conversao.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(
+      new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = conversao.fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <div className={`conversao ${perdeuDemais ? 'erro' : ''}`}>
+      <div className="conversao-cab">
+        <b>O PDF foi convertido para Word</b>
+        <button className="btn-ghost btn-sm" onClick={baixarWord}><FileDown size={14} /> Baixar Word convertido</button>
+      </div>
+      <ul className="conversao-checks">
+        <li className={perdeuDemais ? 'ruim' : 'bom'}>
+          {perdeuDemais ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
+          {perdeuDemais
+            ? `A conversão perdeu ${(conversao.textoFaltando * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do texto. Este Word não serve de modelo: envie o contrato em Word.`
+            : `Texto: ${pct}% do PDF está no Word.`}
+        </li>
+        {conversao.linhasFaltando.length > 0 && (
+          <li className="conversao-faltando">
+            Não achei no Word: {conversao.linhasFaltando.map((l) => `"${l}"`).join(', ')}
+          </li>
+        )}
+        <li className={paginasMudaram ? 'atencao' : 'bom'}>
+          {paginasMudaram ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
+          {conversao.paginasWord === null
+            ? `Páginas: o PDF tem ${conversao.paginasPdf}. Não deu para contar as do Word neste servidor.`
+            : paginasMudaram
+              ? `Páginas: o PDF tem ${conversao.paginasPdf} e o Word convertido tem ${conversao.paginasWord}. A formatação mudou: tabelas e quebras de página costumam sair do lugar.`
+              : `Páginas: ${conversao.paginasPdf} no PDF e no Word.`}
+        </li>
+      </ul>
+      <p className="hint" style={{ marginTop: 0 }}>
+        O modelo e todos os contratos deste serviço vão sair com a cara deste Word. Se o PDF tiver anexos (propostas,
+        protocolo de assinatura), eles entram junto.
+      </p>
+      {!perdeuDemais && (
+        <label className="check conversao-ok">
+          <input type="checkbox" checked={conferido} onChange={(e) => onConferido(e.target.checked)} />
+          Baixei e conferi o Word convertido
+        </label>
       )}
     </div>
   );

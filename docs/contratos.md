@@ -28,9 +28,22 @@ branco** e gera contratos novos a partir dele, em Word e PDF.
    totais e nomes em maiúsculas são calculados — nunca digitados.
 5. O Word gerado fica no banco. O PDF é convertido na hora do download.
 
-PDF não é aceito como contrato base: não dá para transformá-lo em modelo
-editável sem perder a formatação. Se só existir o PDF, abra no Word, salve como
-`.docx`, confira e envie.
+### Contrato em PDF
+
+PDF também é aceito: o backend detecta, converte para Word (pdf2docx) e só
+então procura os campos. A conversão mantém o texto, mas pode mexer na
+formatação — no contrato da Hunter Douglas, 22 páginas viraram 38. Por isso a
+tela mostra duas conferências antes de deixar criar o modelo:
+
+- **Texto**: cada linha do PDF tem de estar no Word convertido (espaços não
+  contam). Se faltar mais de 2%, o modelo não é criado; envie o Word.
+- **Páginas**: quantas tem o PDF e quantas tem o Word convertido. Se mudou, a
+  formatação mudou.
+
+O operador baixa o Word convertido, confere e marca que conferiu — sem isso o
+botão de criar fica travado. O PDF fica guardado como original; o modelo sai
+do Word convertido. Tendo o Word da minuta, prefira ele: o modelo sai idêntico.
+PDF digitalizado (imagem) não tem texto e é recusado.
 
 ## Marcadores
 
@@ -75,8 +88,19 @@ e `{{<lista>_<campo>_juntos}}` (os valores separados por ` | `).
 |---|---|
 | `CONTRATOS_VALORES_FIXOS` | Valores que nunca são campo — os dados da própria Evolutionis. Separados por vírgula; aparecem desmarcados na tela. Ex.: `05.361.984/0001-50` |
 | `LIBREOFFICE_BIN` | Caminho do LibreOffice para gerar PDF. Padrão: `soffice` |
+| `PDF2DOCX_PYTHON` | Python com o pacote `pdf2docx`, para aceitar contrato base em PDF. Padrão: `python3` |
 
 ### PDF em produção
+
+Duas peças fora do Node, nenhuma no ambiente padrão do Railway:
+
+- **LibreOffice**: gera o PDF dos contratos e conta as páginas do Word
+  convertido. Sem ele, o Word é gerado normalmente e o botão de PDF avisa.
+- **Python + pdf2docx** (`pip install pdf2docx`): converte o contrato base em
+  PDF. Sem ele, enviar PDF responde que a conversão não está instalada e pede
+  o Word.
+
+### Detalhes do LibreOffice
 
 A conversão para PDF usa o LibreOffice, que **não vem no ambiente padrão do
 Railway**. Sem ele, o Word é gerado normalmente e o botão de PDF responde que o

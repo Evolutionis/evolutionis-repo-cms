@@ -494,6 +494,19 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .resumo-linhas span:nth-child(even) { text-align: right; }
 .contratos-rail .btn-primary svg, .contratos-rail .btn-ghost svg { vertical-align: -2px; }
 
+.conversao { margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 8px; }
+.conversao.erro { border-color: var(--erro); }
+.conversao-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.conversao-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.conversao-checks li { display: flex; gap: 6px; align-items: flex-start; }
+.conversao-checks svg { flex-shrink: 0; margin-top: 2px; }
+.conversao-checks .bom svg { color: var(--ok); }
+.conversao-checks .atencao svg { color: #b7791f; }
+.conversao-checks .ruim { color: var(--erro); font-weight: 500; }
+.conversao-faltando { color: var(--muted); font-size: 12px; padding-left: 20px; word-break: break-word; }
+.conversao-ok { font-weight: 500; }
+.conversao-ok input { accent-color: var(--brand); }
+
 .texto-contrato { border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
 .selecao-barra {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; min-height: 48px;
