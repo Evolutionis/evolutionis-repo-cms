@@ -3,12 +3,13 @@ import {
   PencilLine, History, LogOut, Clock, GitCommit, ExternalLink,
   RotateCcw, ChevronsDownUp, ChevronsUpDown, Layers, CheckCircle2, PanelLeftClose,
   Rocket, Eye, Globe, AlertTriangle, KeyRound, Users as IconUsuarios,
-  ShieldCheck, ShieldAlert, Plus, Trash2, X,
+  ShieldCheck, ShieldAlert, Plus, Trash2, X, FileSignature,
 } from 'lucide-react';
 import { api, getToken, getUser, getRoleHint } from './lib/api';
 import { SECTION_SCHEMA } from './lib/schema';
 import { CONTEUDO_PADRAO } from './lib/conteudoPadrao';
 import { SectionEditor } from './components/SectionEditor';
+import { Contratos } from './components/contratos/Contratos';
 
 // Os dois endereços do site. Homologação é onde se confere; produção é o que o
 // cliente vê. Viram link no painel para não ter que procurar o endereço fora.
@@ -158,6 +159,8 @@ function Login({ onLogin, toast, showToast }) {
 const ABAS = {
   edit: { rotulo: 'Conteúdo', icone: PencilLine, titulo: 'Conteúdo do site' },
   versions: { rotulo: 'Versões', icone: History, titulo: 'Versões publicadas' },
+  // Não mexe no site: modelos de contrato e contratos gerados (components/contratos).
+  contratos: { rotulo: 'Contratos', icone: FileSignature, titulo: 'Contratos', chip: 'Modelos e preenchidos' },
   // admin:true esconde o item do menu para quem não é ADMIN — o backend já
   // recusa a rota para EDITOR (RolesGuard), isto é só não oferecer o que a
   // pessoa não pode usar.
@@ -344,12 +347,14 @@ function Dashboard({ onLogout, toast, showToast }) {
             )}
             <span className="ws">EV</span>
             <h1>{ABAS[tab].titulo}</h1>
-            <span className="chip">Site institucional</span>
+            <span className="chip">{ABAS[tab].chip || 'Site institucional'}</span>
           </div>
           <div className="topo-acoes">
-            <a className="btn-ghost btn-sm" href={URL_HOMOLOG} target="_blank" rel="noreferrer">
-              <ExternalLink size={14} /> Ver a homologação
-            </a>
+            {tab !== 'contratos' && (
+              <a className="btn-ghost btn-sm" href={URL_HOMOLOG} target="_blank" rel="noreferrer">
+                <ExternalLink size={14} /> Ver a homologação
+              </a>
+            )}
           </div>
         </header>
 
@@ -368,6 +373,10 @@ function Dashboard({ onLogout, toast, showToast }) {
           </div>
         )}
 
+        {/* Contratos monta as próprias colunas: duas das três telas têm coluna lateral. */}
+        {tab === 'contratos' && <Contratos showToast={showToast} role={perfil.role} />}
+
+        {tab !== 'contratos' && (
         <div className={`colunas ${tab === 'edit' ? '' : 'sem-rail'}`}>
           <div className="col-principal">
             {tab === 'edit' && (
@@ -413,6 +422,7 @@ function Dashboard({ onLogout, toast, showToast }) {
             />
           )}
         </div>
+        )}
 
         {tab === 'edit' && (
           <div className="publish-bar">

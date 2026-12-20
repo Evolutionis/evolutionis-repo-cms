@@ -37,6 +37,11 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Uploads chegam em base64 dentro do JSON (imagens do site e contratos .docx).
+  // O padrão do Express é 100 KB, pouco para um contrato; 15 MB cobre os 10 MB
+  // que o módulo de contratos aceita, já com o acréscimo do base64.
+  app.useBodyParser('json', { limit: '15mb' });
+
   // O rate limit identifica o cliente por req.ip. Sem isto, o Express devolve
   // o endereço do peer TCP — atrás do proxy do Railway, o mesmo para todo
   // mundo — e o limite "por IP" vira um balde único: um atacante queima as 5
@@ -49,6 +54,8 @@ async function bootstrap() {
     origin: process.env.ADMIN_ORIGIN || true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    // Sem isto o navegador esconde o nome do arquivo nos downloads de contrato.
+    exposedHeaders: ['Content-Disposition'],
     credentials: true,
   });
 

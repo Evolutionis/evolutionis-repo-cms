@@ -33,6 +33,8 @@ model AdminUser {
   totpEnabled  Boolean         @default(false)
   createdAt    DateTime        @default(now())
   versions     ContentVersion[]
+  modelos      ModeloContrato[]
+  contratos    Contrato[]
 }
 
 // Cada publicação gera uma nova versão imutável do conteúdo COMPLETO.
@@ -62,4 +64,61 @@ model ContentVersion {
   @@index([isCurrentHomolog])
   @@index([isCurrentProd])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Ferramenta de contratos (backend/src/contratos/)
+//
+// Serviço = a "pasta": Limpeza, Jardinagem... Cada serviço tem modelos em
+// branco (um .docx com {{marcadores}}) e os contratos gerados a partir deles.
+// Os arquivos ficam no próprio banco (bytea): são poucos e pequenos, e assim o
+// backup do Postgres já leva tudo junto.
+// ---------------------------------------------------------------------------
+
+model Servico {
+  id        String           @id @default(uuid())
+  nome      String           @unique
+  createdAt DateTime         @default(now())
+  modelos   ModeloContrato[]
+  contratos Contrato[]
+}
+
+// Modelo em branco. Subir um contrato novo para o mesmo serviço cria a versão
+// seguinte e desativa a anterior; contratos já gerados continuam apontando
+// para a versão que usaram.
+model ModeloContrato {
+  id              String     @id @default(uuid())
+  servicoId       String
+  servico         Servico    @relation(fields: [servicoId], references: [id], onDelete: Cascade)
+  versao          Int
+  ativo           Boolean    @default(true)
+  campos          Json       // [{ nome, rotulo, tipo, itens? }] — ver contratos/campos.ts
+  arquivoModelo   Bytes      // .docx com {{marcadores}}, é dele que saem os contratos
+  arquivoOriginal Bytes      // o arquivo como chegou, nunca alterado
+  nomeOriginal    String
+  createdAt       DateTime   @default(now())
+  authorId        String?
+  author          AdminUser? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  contratos       Contrato[]
+
+  @@unique([servicoId, versao])
+}
+
+// Contrato preenchido. Guarda os dados digitados e o .docx gerado; o PDF é
+// convertido na hora do download.
+model Contrato {
+  id        String         @id @default(uuid())
+  servicoId String
+  servico   Servico        @relation(fields: [servicoId], references: [id], onDelete: Restrict)
+  modeloId  String
+  modelo    ModeloContrato @relation(fields: [modeloId], references: [id], onDelete: Restrict)
+  titulo    String
+  dados     Json
+  arquivo   Bytes
+  createdAt DateTime       @default(now())
+  authorId  String?
+  author    AdminUser?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([servicoId])
 }

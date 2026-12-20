@@ -42,6 +42,36 @@ async function request(path, opts = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+// Downloads (Word/PDF de contratos) não são JSON: vêm como arquivo. Mesmo
+// tratamento de sessão e de erro de request(), mas devolvendo o blob e salvando
+// com o nome que o backend mandou.
+async function baixar(path, nomePadrao) {
+  const res = await fetch(API + path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.status === 401) {
+    setToken(null);
+    throw new Error('Sessão expirada. Entre novamente.');
+  }
+  if (!res.ok) {
+    const msg = (await res.json().catch(() => ({}))).message || 'Erro ao baixar o arquivo';
+    throw new Error(Array.isArray(msg) ? msg.join(', ') : msg);
+  }
+  const blob = await res.blob();
+  const disp = res.headers.get('Content-Disposition') || '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disp);
+  const simples = /filename="([^"]+)"/i.exec(disp);
+  const nome = utf8 ? decodeURIComponent(utf8[1]) : simples ? simples[1] : nomePadrao;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
   // Não passa por request(): o login em duas etapas (2FA) precisa distinguir
   // "senha errada" de "senha certa, falta o código", e request() achata todo
@@ -121,4 +151,25 @@ export const api = {
   resetUserPassword: (id, password) =>
     request('/users/' + id + '/password', { method: 'PATCH', body: JSON.stringify({ password }) }),
   deleteUser: (id) => request('/users/' + id, { method: 'DELETE' }),
+
+  // Contratos: serviços (as "pastas"), modelos em branco e contratos gerados.
+  listarServicos: () => request('/contratos/servicos'),
+  criarServico: (nome) =>
+    request('/contratos/servicos', { method: 'POST', body: JSON.stringify({ nome }) }),
+  // Só lê o .docx e diz o que achou; não grava nada.
+  analisarContrato: (fileName, base64) =>
+    request('/contratos/modelos/analisar', { method: 'POST', body: JSON.stringify({ fileName, base64 }) }),
+  criarModelo: (body) => request('/contratos/modelos', { method: 'POST', body: JSON.stringify(body) }),
+  obterModelo: (id) => request('/contratos/modelos/' + id),
+  listarContratos: () => request('/contratos'),
+  gerarContrato: (modeloId, titulo, dados) =>
+    request('/contratos', { method: 'POST', body: JSON.stringify({ modeloId, titulo, dados }) }),
+  // Só ADMIN — o backend recusa para EDITOR.
+  excluirContrato: (id) => request('/contratos/' + id, { method: 'DELETE' }),
+  // qual: 'modelo' (em branco) ou 'original' (como foi enviado)
+  baixarModelo: (id, qual = 'modelo') =>
+    baixar(`/contratos/modelos/${id}/arquivo?qual=${qual}`, 'modelo.docx'),
+  // formato: 'pdf' ou 'docx'
+  baixarContrato: (id, formato = 'pdf') =>
+    baixar(`/contratos/${id}/arquivo?formato=${formato}`, `contrato.${formato}`),
 };
