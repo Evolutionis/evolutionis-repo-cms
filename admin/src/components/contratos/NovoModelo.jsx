@@ -1,8 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileDown, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
-import { TIPOS, contarNoTexto, lerArquivoBase64, nomeValido } from './util';
+import { FORMATOS, TIPOS, contarNoTexto, formatoPeloNome, formatoPeloValor, lerArquivoBase64, nomeValido } from './util';
 import { TextoDoContrato } from './TextoDoContrato';
+
+/** Formato escolhido; em "auto", deduz pelo texto do contrato e, sem isso, pelo nome. */
+function formatoDoManual(m) {
+  if (m.formato !== 'auto' && m.formato !== undefined) return m.formato;
+  return formatoPeloValor(m.texto) || formatoPeloNome((m.nome || '').trim());
+}
 
 /* ================================================================
    Adicionar contrato base → modelo em branco.
@@ -27,7 +33,8 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
   const [novoServico, setNovoServico] = useState('');
 
   const [escolhas, setEscolhas] = useState({}); // id → { marcado, nome }
-  const [manuais, setManuais] = useState([{ texto: '', nome: '' }]);
+  // formato: '' = texto livre; 'auto' = deduzir do texto e do nome (até a pessoa escolher).
+  const [manuais, setManuais] = useState([{ texto: '', nome: '', formato: 'auto' }]);
   const [camposMarcados, setCamposMarcados] = useState([]);
   const [criando, setCriando] = useState(false);
 
@@ -98,7 +105,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
 
   // Trecho selecionado no texto entra como campo adicionado (ocupa a linha vazia, se houver).
   const adicionarSelecao = (campo) =>
-    setManuais((ms) => [...ms.filter((m) => m.texto.trim() || m.nome.trim()), campo]);
+    setManuais((ms) => [...ms.filter((m) => m.texto.trim() || m.nome.trim()), { ...campo, formato: 'auto' }]);
 
   // Tudo que impede de criar, em frases que dizem o que fazer.
   const problemas = useMemo(() => {
@@ -147,7 +154,11 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
         ...(analise.modo === 'bruto'
           ? {
               selecoes: escolhidos.map((c) => ({ id: c.id, nome: escolhas[c.id].nome })),
-              manuais: manuaisPreenchidos.map((m) => ({ texto: m.texto.trim(), nome: m.nome.trim() })),
+              manuais: manuaisPreenchidos.map((m) => ({
+                texto: m.texto.trim(),
+                nome: m.nome.trim(),
+                formato: formatoDoManual(m),
+              })),
             }
           : { campos: camposMarcados }),
       };
@@ -163,16 +174,25 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
 
   const mudarEscolha = (id, mudanca) => setEscolhas((e) => ({ ...e, [id]: { ...e[id], ...mudanca } }));
   const mudarManual = (i, mudanca) => setManuais((ms) => ms.map((m, j) => (j === i ? { ...m, ...mudanca } : m)));
-  const mudarTipo = (caminho, tipo) =>
+  // valor do select: 'moeda', 'texto' ou 'texto:cnpj' (texto com formato)
+  const mudarTipo = (caminho, valor) => {
+    const [tipo, formato] = valor.split(':');
+    const aplicar = (c) => {
+      const novo = { ...c, tipo };
+      if (formato) novo.formato = formato;
+      else delete novo.formato;
+      return novo;
+    };
     setCamposMarcados((cs) =>
       cs.map((c) =>
         c.nome === caminho[0]
           ? caminho.length === 1
-            ? { ...c, tipo }
-            : { ...c, itens: c.itens.map((i) => (i.nome === caminho[1] ? { ...i, tipo } : i)) }
+            ? aplicar(c)
+            : { ...c, itens: c.itens.map((i) => (i.nome === caminho[1] ? aplicar(i) : i)) }
           : c,
       ),
     );
+  };
 
   return (
     <div className="colunas">
@@ -361,13 +381,23 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
                           onChange={(ev) => mudarManual(i, { nome: ev.target.value })}
                           placeholder="nome (ex: razao_social)"
                         />
+                        <select
+                          className="manual-formato"
+                          value={formatoDoManual(m)}
+                          onChange={(ev) => mudarManual(i, { formato: ev.target.value })}
+                          aria-label="Formato do campo"
+                          title="Formato: dá máscara e validação no formulário"
+                        >
+                          <option value="">Texto</option>
+                          {Object.entries(FORMATOS).map(([k, f]) => <option key={k} value={k}>{f.rotulo}</option>)}
+                        </select>
                         <span className={`manual-conta ${m.texto.trim().length >= 3 && n === 0 ? 'erro' : ''}`}>
                           {m.texto.trim().length >= 3 ? `${n}x` : '—'}
                         </span>
                         <button
                           className="icon-act perigo"
                           title="Remover"
-                          onClick={() => setManuais((ms) => (ms.length > 1 ? ms.filter((_, j) => j !== i) : [{ texto: '', nome: '' }]))}
+                          onClick={() => setManuais((ms) => (ms.length > 1 ? ms.filter((_, j) => j !== i) : [{ texto: '', nome: '', formato: 'auto' }]))}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -375,7 +405,7 @@ export function NovoModelo({ servicos, servicoInicial, showToast, onCancelar, on
                     );
                   })}
                 </div>
-                <button className="btn-ghost btn-sm" onClick={() => setManuais((ms) => [...ms, { texto: '', nome: '' }])}>
+                <button className="btn-ghost btn-sm" onClick={() => setManuais((ms) => [...ms, { texto: '', nome: '', formato: 'auto' }])}>
                   <Plus size={14} /> Adicionar campo
                 </button>
               </div>
@@ -453,8 +483,14 @@ function CampoTipo({ campo, onTipo }) {
       {campo.tipo === 'lista' ? (
         <span className="badge">Lista · {campo.itens.length} campos por item</span>
       ) : (
-        <select value={campo.tipo} onChange={(e) => onTipo(e.target.value)} className="campo-nome" aria-label={`Tipo de ${campo.rotulo}`}>
+        <select
+          value={campo.formato ? `texto:${campo.formato}` : campo.tipo}
+          onChange={(e) => onTipo(e.target.value)}
+          className="campo-nome"
+          aria-label={`Tipo de ${campo.rotulo}`}
+        >
           {['texto', 'moeda', 'numero', 'data'].map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}
+          {Object.entries(FORMATOS).map(([k, f]) => <option key={k} value={`texto:${k}`}>{f.rotulo}</option>)}
         </select>
       )}
     </div>

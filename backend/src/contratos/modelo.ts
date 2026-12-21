@@ -11,7 +11,10 @@
  */
 import Docxtemplater from 'docxtemplater';
 import PizZip from 'pizzip';
-import { Campo, SUFIXOS_DERIVADOS, CHAVES_DE_ITEM, ErroDeDados, nomeValido, prepararDados, rotuloDe, tipoPeloNome } from './campos';
+import {
+  Campo, FORMATOS, FormatoCampo, SUFIXOS_DERIVADOS, CHAVES_DE_ITEM, ErroDeDados,
+  formatoPeloNome, formatoPeloValor, nomeValido, prepararDados, rotuloDe, tipoPeloNome,
+} from './campos';
 import { Candidato, detectarCandidatos } from './deteccao';
 import { Troca, abrirDocx, aplicarTrocas, gerarBuffer, textoDosParagrafos } from './docx';
 
@@ -112,6 +115,11 @@ function montarCampos(tags: Record<string, any>, dentroDeLista: boolean): Campo[
     }
     garantir(nome, tipoPeloNome(nome));
   }
+  // {{cnpj}}, {{cpf_representante}}, {{telefone}}: máscara e validação pelo nome.
+  for (const c of campos.values()) {
+    const f = c.tipo === 'texto' ? formatoPeloNome(c.nome) : undefined;
+    if (f) c.formato = f;
+  }
   return [...campos.values()];
 }
 
@@ -128,6 +136,8 @@ export interface CampoManual {
   /** Texto exato como aparece no contrato (ex.: "Hunter Douglas do Brasil"). */
   texto: string;
   nome: string;
+  /** Escolhido na tela; sem ele, deduzido pelo texto e pelo nome. "" = texto livre. */
+  formato?: FormatoCampo | '';
 }
 
 export interface ModeloCriado {
@@ -147,17 +157,18 @@ export function criarModeloEmBranco(arquivo: Buffer, selecoes: Selecao[], manuai
 
   const campos = new Map<string, Campo>();
   const problemas: string[] = [];
-  const registrar = (nome: string, tipo: Campo['tipo']) => {
+  const registrar = (nome: string, tipo: Campo['tipo'], formato?: FormatoCampo) => {
     if (!nomeValido(nome)) {
       problemas.push(`Nome inválido: "${nome}". Use letras minúsculas, números e _ (sem terminar em _extenso ou _maiusculo).`);
       return false;
     }
     const atual = campos.get(nome);
-    if (atual && atual.tipo !== tipo) {
-      problemas.push(`"${nome}" foi usado para um ${atual.tipo} e para um ${tipo}. Dê nomes diferentes.`);
+    if (atual && (atual.tipo !== tipo || atual.formato !== formato)) {
+      const de = (t: string, f?: string) => (f ? f.toUpperCase() : t);
+      problemas.push(`"${nome}" foi usado para ${de(atual.tipo, atual.formato)} e para ${de(tipo, formato)}. Dê nomes diferentes.`);
       return false;
     }
-    campos.set(nome, { nome, rotulo: rotuloDe(nome), tipo });
+    campos.set(nome, { nome, rotulo: rotuloDe(nome), tipo, ...(formato ? { formato } : {}) });
     return true;
   };
 
@@ -168,7 +179,7 @@ export function criarModeloEmBranco(arquivo: Buffer, selecoes: Selecao[], manuai
       problemas.push(`Valor "${s.id}" não foi encontrado no arquivo.`);
       continue;
     }
-    if (!registrar(s.nome, c.tipo)) continue;
+    if (!registrar(s.nome, c.tipo, c.formato)) continue;
     for (const v of c.variantes) {
       trocas.push({ chave: s.nome, trecho: v.trecho, por: () => v.molde.replace(/§/g, s.nome) });
     }
@@ -180,7 +191,11 @@ export function criarModeloEmBranco(arquivo: Buffer, selecoes: Selecao[], manuai
       problemas.push(`"${texto}": o texto do campo precisa ter pelo menos 3 caracteres.`);
       continue;
     }
-    if (!registrar(m.nome, 'texto')) continue;
+    const formato =
+      m.formato === '' ? undefined
+        : m.formato && FORMATOS.includes(m.formato) ? m.formato
+          : formatoPeloValor(texto) ?? formatoPeloNome(m.nome);
+    if (!registrar(m.nome, 'texto', formato)) continue;
     // Mesmo texto em caixa alta (título do contrato) vira {{nome_maiusculo}}.
     trocas.push({
       chave: m.nome,
