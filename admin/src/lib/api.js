@@ -104,6 +104,7 @@ export const api = {
     localStorage.setItem('cms_role', data.role);
     return data;
   },
+  marcarTourVisto: () => request('/auth/tour-visto', { method: 'POST' }),
   changePassword: (senhaAtual, novaSenha) =>
     request('/auth/change-password', { method: 'POST', body: JSON.stringify({ senhaAtual, novaSenha }) }),
   setup2fa: () => request('/auth/2fa/setup', { method: 'POST' }),

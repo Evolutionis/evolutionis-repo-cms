@@ -28,6 +28,12 @@ export class AuthController {
     return this.auth.me(req.user.userId);
   }
 
+  @UseGuards(AuthGuard('jwt'))
+  @Post('tour-visto')
+  marcarTourVisto(@Req() req: any) {
+    return this.auth.marcarTourVisto(req.user.userId);
+  }
+
   // Autoatendimento: qualquer conta troca a própria senha, exigindo a atual.
   @UseGuards(AuthGuard('jwt'))
   @Post('change-password')

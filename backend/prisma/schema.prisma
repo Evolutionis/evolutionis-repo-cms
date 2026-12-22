@@ -31,6 +31,9 @@ model AdminUser {
   // depois que o dono confirma um código válido — ver AuthService.enable2fa.
   totpSecret   String?
   totpEnabled  Boolean         @default(false)
+  // Quando a pessoa concluiu ou pulou o tour do painel. Nulo = ainda não viu:
+  // o painel abre o tour sozinho no próximo acesso.
+  tourVistoEm  DateTime?
   createdAt    DateTime        @default(now())
   versions     ContentVersion[]
   modelos      ModeloContrato[]
