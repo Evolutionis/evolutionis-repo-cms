@@ -1,16 +1,17 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   PencilLine, History, LogOut, Clock, GitCommit, ExternalLink,
   RotateCcw, ChevronsDownUp, ChevronsUpDown, Layers, CheckCircle2, PanelLeftClose,
   Rocket, Eye, Globe, AlertTriangle, KeyRound, Users as IconUsuarios,
   ShieldCheck, ShieldAlert, Plus, Trash2, X, FileSignature,
-  ChevronDown, FolderOpen, Upload, FileText,
+  ChevronDown, FolderOpen, Upload, FileText, HelpCircle,
 } from 'lucide-react';
 import { api, getToken, getUser, getRoleHint } from './lib/api';
 import { SECTION_SCHEMA } from './lib/schema';
 import { CONTEUDO_PADRAO } from './lib/conteudoPadrao';
 import { SectionEditor } from './components/SectionEditor';
 import { Contratos } from './components/contratos/Contratos';
+import { Tour } from './components/Tour';
 
 // Os dois endereços do site. Homologação é onde se confere; produção é o que o
 // cliente vê. Viram link no painel para não ter que procurar o endereço fora.
@@ -312,9 +313,98 @@ function Dashboard({ onLogout, toast, showToast }) {
     setNavContratos((n) => n + 1);
   };
 
+  // Tour: abre sozinho no primeiro acesso da conta (tourVisto vem do banco, por
+  // isso não repete em outro computador) e pelo botão de ajuda do menu.
+  // `=== false` de propósito: antes de o perfil chegar, tourVisto é undefined.
+  const [tourAberto, setTourAberto] = useState(false);
+  const tourOferecido = useRef(false);
+  const abaAntesDoTour = useRef('edit');
+  useEffect(() => {
+    if (perfil.tourVisto !== false || tourOferecido.current) return;
+    tourOferecido.current = true;
+    setLateral(true);
+    setTourAberto(true);
+  }, [perfil.tourVisto]);
+
+  function reverTour() {
+    // Trocar de aba descarta o que está sendo preenchido em Contratos.
+    const preenchendo = tab === 'contratos' && ['novoModelo', 'preencher'].includes(telaContratos);
+    if (preenchendo && !confirm('Abrir o tour sai desta tela e descarta o que você preencheu nela. Continuar?')) return;
+    abaAntesDoTour.current = tab;
+    setLateral(true);
+    setTourAberto(true);
+  }
+
+  // Concluir e pular valem o mesmo: a pessoa já sabe que o tour existe.
+  function fecharTour() {
+    setTourAberto(false);
+    setTab(abaAntesDoTour.current);
+    if (perfil.tourVisto) return;
+    setPerfil((p) => ({ ...p, tourVisto: true }));
+    api.marcarTourVisto().catch(() => {}); // falhou: o tour só aparece de novo no próximo acesso
+  }
+
+  const admin = perfil.role === 'ADMIN';
+  const passosTour = [
+    {
+      titulo: `Bem-vindo ao painel, ${usuario}`,
+      texto: 'Aqui você edita o site da Evolutionis e gera contratos. O tour leva cerca de um minuto.',
+      antes: () => setTab('edit'),
+    },
+    {
+      alvo: 'menu-edit',
+      titulo: 'Conteúdo do site',
+      texto: 'Textos e imagens do site ficam aqui, separados por seção. Clique no título de uma seção para abrir e editar.',
+      antes: () => setTab('edit'),
+    },
+    {
+      alvo: 'publicar',
+      titulo: 'Publique em homologação primeiro',
+      texto: 'Suas mudanças vão para uma cópia de teste do site. O cliente ainda não vê nada, então dá para conferir com calma.',
+      antes: () => setTab('edit'),
+    },
+    {
+      alvo: 'promover',
+      titulo: 'Depois, leve para o site do cliente',
+      texto: admin
+        ? 'Conferiu e está certo? Este botão coloca no ar o que está em homologação.'
+        : 'Este botão coloca no ar o que está em homologação. Só administradores podem usar: avise um deles quando a revisão estiver pronta.',
+      antes: () => setTab('edit'),
+    },
+    {
+      alvo: 'menu-versions',
+      titulo: 'Versões',
+      texto: 'Cada publicação fica guardada aqui, com quem publicou e quando. Se algo der errado, dá para restaurar uma versão anterior.',
+      antes: () => setTab('versions'),
+    },
+    ...(admin
+      ? [{
+          alvo: 'menu-users',
+          titulo: 'Usuários',
+          texto: 'Crie contas para a equipe e escolha quem é editor e quem é administrador.',
+          antes: () => setTab('users'),
+        }]
+      : []),
+    {
+      alvo: 'menu-contratos',
+      titulo: 'Contratos',
+      texto: 'Envie um contrato já assinado em "Novo contrato base" e ele vira um modelo. Depois é só preencher os dados do cliente e baixar em Word ou PDF.',
+      antes: () => {
+        setPastaContratos(true);
+        irContratos('servicos');
+      },
+    },
+    {
+      alvo: 'menu-conta',
+      titulo: 'Sua conta',
+      texto: 'Na chave você troca a senha e ativa a verificação em duas etapas. No ponto de interrogação, revê este tour quando quiser.',
+    },
+  ];
+
   return (
     <div className={`app ${lateral ? '' : 'sem-lateral'}`}>
       <Toast toast={toast} />
+      {tourAberto && <Tour passos={passosTour} onFechar={fecharTour} />}
 
       <aside className="side">
         <div className="side-topo">
@@ -332,7 +422,7 @@ function Dashboard({ onLogout, toast, showToast }) {
             if (a.admin && perfil.role !== 'ADMIN') return null;
             const Ico = a.icone;
             return (
-              <button key={chave} className={tab === chave ? 'ativo' : ''} onClick={() => setTab(chave)}>
+              <button key={chave} data-tour={`menu-${chave}`} className={tab === chave ? 'ativo' : ''} onClick={() => setTab(chave)}>
                 <Ico size={16} /> {a.rotulo}
               </button>
             );
@@ -346,6 +436,7 @@ function Dashboard({ onLogout, toast, showToast }) {
             <Globe size={16} /> Site do cliente
           </a>
 
+          <div data-tour="menu-contratos">
           <button
             className={`side-pasta ${tab === 'contratos' ? 'ativo' : ''}`}
             aria-expanded={pastaContratos}
@@ -375,14 +466,18 @@ function Dashboard({ onLogout, toast, showToast }) {
               })}
             </div>
           )}
+          </div>
         </nav>
 
-        <div className="side-pe">
+        <div className="side-pe" data-tour="menu-conta">
           <span className="avatar">{iniciais(usuario)}</span>
           <div className="side-quem">
             <b>{usuario}</b>
             <span>{perfil.role === 'ADMIN' ? 'administrador' : 'editor'}</span>
           </div>
+          <button className="icon-act" onClick={reverTour} title="Rever o tour" aria-label="Rever o tour">
+            <HelpCircle size={15} />
+          </button>
           <button className="icon-act" onClick={() => setContaAberta(true)} title="Minha conta">
             <KeyRound size={15} />
           </button>
@@ -496,11 +591,12 @@ function Dashboard({ onLogout, toast, showToast }) {
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
-            <button className="btn-primary" onClick={publish} disabled={publishing}>
+            <button className="btn-primary" data-tour="publicar" onClick={publish} disabled={publishing}>
               {publishing ? <span className="spinner" /> : <><Eye size={14} /> Publicar em homologação</>}
             </button>
             <button
               className="btn-promover"
+              data-tour="promover"
               onClick={promote}
               disabled={promoting || !atualHomolog || sincronizado || perfil.role !== 'ADMIN'}
               title={

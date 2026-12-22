@@ -99,7 +99,19 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.prisma.adminUser.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('Conta não encontrada.');
-    return { id: user.id, username: user.username, role: user.role, totpEnabled: user.totpEnabled };
+    return {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      totpEnabled: user.totpEnabled,
+      tourVisto: user.tourVistoEm !== null,
+    };
+  }
+
+  /** Concluiu ou pulou o tour do painel: não abre mais sozinho para esta conta. */
+  async marcarTourVisto(userId: string) {
+    await this.prisma.adminUser.update({ where: { id: userId }, data: { tourVistoEm: new Date() } });
+    return { ok: true };
   }
 
   /** Troca de senha da própria conta — exige a senha atual, não só o JWT válido. */
