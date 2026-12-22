@@ -11,10 +11,19 @@ import extenso from 'extenso';
 
 export type TipoCampo = 'texto' | 'moeda' | 'numero' | 'data' | 'lista';
 
+/**
+ * Formato de um campo de texto: dá máscara no formulário e é validado aqui
+ * antes de entrar no contrato. CPF e CNPJ conferem os dígitos verificadores.
+ */
+export type FormatoCampo = 'cnpj' | 'cpf' | 'cep' | 'telefone' | 'email';
+export const FORMATOS: FormatoCampo[] = ['cnpj', 'cpf', 'cep', 'telefone', 'email'];
+
 export interface Campo {
   nome: string;
   rotulo: string;
   tipo: TipoCampo;
+  /** Só em `texto`. */
+  formato?: FormatoCampo;
   /** Só em `lista`: os campos de cada item (ex.: unidades → nome, cnpj, valor). */
   itens?: Campo[];
 }
@@ -30,9 +39,21 @@ export function nomeValido(nome: string): boolean {
   return NOME_VALIDO.test(nome) && !SUFIXOS_DERIVADOS.some((s) => nome.endsWith(s)) && !nome.includes('_total_');
 }
 
-/** "valor_mensal" → "Valor mensal" */
+// Nomes de campo não têm acento nem maiúscula; o rótulo do formulário tem.
+const SIGLAS: Record<string, string> = { cnpj: 'CNPJ', cpf: 'CPF', cep: 'CEP', rg: 'RG', uf: 'UF', ie: 'IE', nf: 'NF' };
+const ACENTOS: Record<string, string> = {
+  razao: 'razão', inicio: 'início', endereco: 'endereço', numero: 'número', servico: 'serviço', servicos: 'serviços',
+  vigencia: 'vigência', proximo: 'próximo', responsavel: 'responsável', renovacao: 'renovação', assinatura: 'assinatura',
+  descricao: 'descrição', clausula: 'cláusula', mes: 'mês', municipio: 'município', telefone: 'telefone', unidade: 'unidade',
+};
+
+/** "valor_mensal" → "Valor mensal"; "cnpj_unidade" → "CNPJ unidade"; "razao_social" → "Razão social" */
 export function rotuloDe(nome: string): string {
-  const t = nome.replace(/_/g, ' ').trim();
+  const t = nome
+    .split('_')
+    .filter(Boolean)
+    .map((p) => SIGLAS[p] ?? ACENTOS[p] ?? p)
+    .join(' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -54,6 +75,93 @@ export function slug(texto: string): string {
     .replace(/^_+|_+$/g, '')
     .replace(/^(\d)/, 'n_$1')
     .slice(0, 50);
+}
+
+// ---------------------------------------------------------------------------
+// Formatos (CNPJ, CPF, CEP, telefone, e-mail)
+// ---------------------------------------------------------------------------
+
+/** Palpite pelo nome do campo: {{cnpj_unidade}} → cnpj, {{telefone}} → telefone. */
+export function formatoPeloNome(nome: string): FormatoCampo | undefined {
+  if (/(^|_)cnpjs?(_|$)/.test(nome)) return 'cnpj';
+  if (/(^|_)cpf(_|$)/.test(nome)) return 'cpf';
+  if (/(^|_)cep(_|$)/.test(nome)) return 'cep';
+  if (/(^|_)(telefone|celular|fone|whatsapp|tel)(_|$)/.test(nome)) return 'telefone';
+  if (/(^|_)(email|e_mail)(_|$)/.test(nome)) return 'email';
+  return undefined;
+}
+
+/** Palpite pelo texto do contrato: "48.775.191/0001-90" → cnpj. */
+export function formatoPeloValor(texto: string): FormatoCampo | undefined {
+  const t = texto.trim();
+  if (/^[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}$/.test(t)) return 'cnpj';
+  if (/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(t)) return 'cpf';
+  if (/^\d{5}-\d{3}$/.test(t)) return 'cep';
+  if (/^\(?\d{2}\)?\s?9?\d{4}-\d{4}$/.test(t)) return 'telefone';
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return 'email';
+  return undefined;
+}
+
+/** Dígito verificador módulo 11 (CPF e CNPJ). */
+function dv(valores: number[], pesos: number[]): number {
+  const r = valores.reduce((acc, v, i) => acc + v * pesos[i], 0) % 11;
+  return r < 2 ? 0 : 11 - r;
+}
+
+export function cpfValido(bruto: string): boolean {
+  const d = bruto.replace(/\D/g, '');
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const n = [...d].map(Number);
+  const d1 = dv(n.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = dv([...n.slice(0, 9), d1], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return d1 === n[9] && d2 === n[10];
+}
+
+/**
+ * CNPJ numérico ou alfanumérico (emitido desde 31/07/2026, IN RFB 2.229/2024):
+ * as 12 primeiras posições aceitam 0-9 e A-Z, os 2 dígitos verificadores são
+ * numéricos. Cada caractere vale o código ASCII menos 48 (0→0 … 9→9, A→17 …
+ * Z→42) e o resto é o módulo 11 de sempre.
+ */
+export function cnpjValido(bruto: string): boolean {
+  const c = bruto.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(.)\1{13}$/.test(c)) return false;
+  const v = [...c].map((ch) => ch.charCodeAt(0) - 48);
+  const d1 = dv(v.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = dv([...v.slice(0, 12), d1], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return d1 === v[12] && d2 === v[13];
+}
+
+/** Valida e devolve o valor no formato de contrato, ou o problema em uma frase. */
+export function aplicarFormato(formato: FormatoCampo, bruto: string): { valor: string } | { erro: string } {
+  const t = bruto.trim();
+  switch (formato) {
+    case 'cpf': {
+      const d = t.replace(/\D/g, '');
+      if (!cpfValido(d)) return { erro: 'CPF inválido (confira os números).' };
+      return { valor: `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` };
+    }
+    case 'cnpj': {
+      const c = t.toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (!cnpjValido(c)) return { erro: 'CNPJ inválido (confira os números e letras).' };
+      return { valor: `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` };
+    }
+    case 'cep': {
+      const d = t.replace(/\D/g, '');
+      if (d.length !== 8) return { erro: 'CEP precisa de 8 números.' };
+      return { valor: `${d.slice(0, 5)}-${d.slice(5)}` };
+    }
+    case 'telefone': {
+      const d = t.replace(/\D/g, '');
+      if (d.length !== 10 && d.length !== 11) return { erro: 'Telefone precisa do DDD e 8 ou 9 números.' };
+      return { valor: `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` };
+    }
+    case 'email': {
+      const e = t.toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { erro: 'E-mail inválido.' };
+      return { valor: e };
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -209,7 +317,15 @@ function preparar(
       out[c.nome] = `${dois(d.dia)}/${dois(d.mes)}/${d.ano}`;
       out[`${c.nome}_extenso`] = `${dois(d.dia)} de ${MESES[d.mes - 1]} de ${d.ano}`;
     } else {
-      const t = String(bruto).trim();
+      let t = String(bruto).trim();
+      if (c.formato) {
+        const r = aplicarFormato(c.formato, t);
+        if ('erro' in r) {
+          problemas.push(`${rotulo}: ${r.erro}`);
+          continue;
+        }
+        t = r.valor;
+      }
       out[c.nome] = t;
       out[`${c.nome}_maiusculo`] = t.toLocaleUpperCase('pt-BR');
     }
@@ -234,6 +350,7 @@ export function validarCampos(campos: unknown, dentroDeLista = false): Campo[] {
     const tipo = tipos.includes(bruto?.tipo) ? (bruto.tipo as TipoCampo) : 'texto';
     if (tipo === 'lista' && dentroDeLista) throw new ErroDeDados([`"${nome}": lista dentro de lista não é suportada.`]);
     const campo: Campo = { nome, rotulo: String(bruto?.rotulo || rotuloDe(nome)).slice(0, 80), tipo };
+    if (tipo === 'texto' && FORMATOS.includes(bruto?.formato)) campo.formato = bruto.formato;
     if (tipo === 'lista') campo.itens = validarCampos(bruto?.itens, true);
     return campo;
   });

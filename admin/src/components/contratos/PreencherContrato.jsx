@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, FileDown, FileText, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { formatarMoeda, lerMoeda, moedaPorExtenso } from './util';
+import { FORMATOS, erroDeFormato, formatarMoeda, lerMoeda, mascarar, moedaPorExtenso } from './util';
 
 /* ================================================================
    Preencher um contrato a partir do modelo em branco do serviço.
@@ -72,6 +72,22 @@ export function PreencherContrato({ modeloId, showToast, onVoltar }) {
     return n;
   }, [modelo, dados]);
 
+  // CPF/CNPJ/CEP… preenchidos mas inválidos: bloqueiam o gerar como os vazios.
+  const invalidos = useMemo(() => {
+    if (!modelo) return [];
+    const out = [];
+    for (const c of modelo.campos) {
+      if (c.tipo === 'lista') {
+        (dados[c.nome] || []).forEach((item, i) => {
+          for (const sub of c.itens) {
+            if (erroDeFormato(sub.formato, item[sub.nome])) out.push(`${c.rotulo} ${i + 1}: ${sub.rotulo}`);
+          }
+        });
+      } else if (erroDeFormato(c.formato, dados[c.nome])) out.push(c.rotulo);
+    }
+    return out;
+  }, [modelo, dados]);
+
   // Prévia dos valores: o que mais dá errado num contrato feito à mão.
   const valores = useMemo(() => {
     if (!modelo) return [];
@@ -99,6 +115,7 @@ export function PreencherContrato({ modeloId, showToast, onVoltar }) {
 
   async function gerar() {
     if (faltando > 0) return showToast(`Faltam ${faltando} campos.`, 'err');
+    if (invalidos.length) return showToast(`Confira: ${invalidos.join(', ')}.`, 'err');
     if (tituloFinal.trim().length < 2) return showToast('Dê um nome ao contrato para achá-lo na lista.', 'err');
     setGerando(true);
     try {
@@ -241,7 +258,15 @@ export function PreencherContrato({ modeloId, showToast, onVoltar }) {
             ) : (
               <>
                 {faltando > 0 && <div className="nota-ambiente" style={{ marginTop: 0 }}>Faltam {faltando} campos.</div>}
-                <button className="btn-primary" style={{ width: '100%' }} onClick={gerar} disabled={gerando || faltando > 0}>
+                {invalidos.length > 0 && (
+                  <div className="nota-ambiente" style={{ marginTop: 0 }}>Valor inválido em: {invalidos.join(', ')}.</div>
+                )}
+                <button
+                  className="btn-primary"
+                  style={{ width: '100%' }}
+                  onClick={gerar}
+                  disabled={gerando || faltando > 0 || invalidos.length > 0}
+                >
                   {gerando ? <span className="spinner" /> : <><FileDown size={14} /> Gerar contrato</>}
                 </button>
                 <p className="hint" style={{ marginTop: 0 }}>
@@ -258,6 +283,9 @@ export function PreencherContrato({ modeloId, showToast, onVoltar }) {
 
 function CampoInput({ campo, valor, onChange }) {
   const [idFixo] = useState(() => `campo-${campo.nome}-${Math.random().toString(36).slice(2, 7)}`);
+  // O aviso só aparece depois de sair do campo: no meio da digitação todo CPF é "inválido".
+  const [tocado, setTocado] = useState(false);
+  const erro = tocado ? erroDeFormato(campo.formato, valor) : '';
   let input;
   if (campo.tipo === 'data') {
     input = <input id={idFixo} type="date" value={valor || ''} onChange={(e) => onChange(e.target.value)} />;
@@ -284,6 +312,21 @@ function CampoInput({ campo, valor, onChange }) {
         onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
       />
     );
+  } else if (campo.formato && FORMATOS[campo.formato]) {
+    const f = FORMATOS[campo.formato];
+    input = (
+      <input
+        id={idFixo}
+        type={campo.formato === 'email' ? 'email' : 'text'}
+        inputMode={f.teclado}
+        placeholder={f.exemplo}
+        value={valor || ''}
+        onChange={(e) => onChange(mascarar(campo.formato, e.target.value))}
+        onBlur={() => setTocado(true)}
+        aria-invalid={!!erro}
+        className={erro ? 'invalido' : ''}
+      />
+    );
   } else {
     input = <input id={idFixo} value={valor || ''} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -292,8 +335,12 @@ function CampoInput({ campo, valor, onChange }) {
       <label htmlFor={idFixo}>
         {campo.rotulo}
         {campo.tipo === 'moeda' && <span className="hint"> (R$)</span>}
+        {campo.formato && FORMATOS[campo.formato] && !campo.rotulo.toUpperCase().includes(FORMATOS[campo.formato].rotulo.toUpperCase()) && (
+          <span className="hint"> ({FORMATOS[campo.formato].rotulo})</span>
+        )}
       </label>
       {input}
+      {erro && <p className="campo-erro">{erro}</p>}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
-import { Campo, ErroDeDados, TipoCampo, validarCampos } from './campos';
+import { Campo, ErroDeDados, FORMATOS, FormatoCampo, TipoCampo, validarCampos } from './campos';
 import { CampoManual, Selecao, analisar, camposDosMarcadores, criarModeloEmBranco, preencher } from './modelo';
 import { PdfIndisponivel, docxParaPdf } from './pdf';
 import { ConversaoIndisponivel, LIMITE_TEXTO_FALTANDO, pdfParaDocx } from './conversao';
@@ -223,6 +223,9 @@ export class ContratosService {
           novo.itens = ajusta(c.itens ?? [], new Map((v.itens ?? []).map((i) => [i.nome, i])));
         } else if (tipos.includes(v.tipo)) {
           novo.tipo = v.tipo;
+          // formato vem junto do tipo; "" ou ausente = texto livre
+          if (v.tipo === 'texto' && FORMATOS.includes(v.formato as FormatoCampo)) novo.formato = v.formato;
+          else delete novo.formato;
         }
         return novo;
       });

@@ -64,6 +64,22 @@ O tipo de cada campo é deduzido pelo nome e pode ser ajustado na tela:
 `valor_*`, `preco`, `total` → valor em R$; `data_*`, `inicio`, `vencimento` → data;
 `*_meses`, `dias`, `quantidade` → número; o resto → texto.
 
+### Formatos: CNPJ, CPF, CEP, telefone, e-mail
+
+Campo de texto pode ter formato. No formulário ele ganha máscara enquanto se
+digita e aviso de inválido ao sair do campo; ao gerar, o backend valida de novo
+e grava no contrato já pontuado (`12345678909` vira `123.456.789-09`).
+
+- **CPF e CNPJ conferem os dígitos verificadores.** O CNPJ aceita o formato
+  alfanumérico emitido pela Receita desde 31/07/2026 (letras nas 12 primeiras
+  posições; cada caractere vale o código ASCII menos 48 no módulo 11). Exemplo
+  oficial válido: `12.ABC.345/01DE-35`.
+- **De onde vem o formato:** CNPJ, CPF, CEP, telefone e e-mail detectados no
+  contrato já vêm com ele. Trecho selecionado no texto ganha pelo valor
+  (`48.775.191/0001-90` → CNPJ) ou pelo nome (`cpf_representante` → CPF). Em
+  Word já marcado, vale o nome do marcador. Dá para trocar na tela.
+- **RG fica sem máscara:** o formato muda de estado para estado.
+
 ### Listas (uma linha por unidade)
 
 Na marcação pela tela, cada valor vira um campo só. Para um contrato com número
